@@ -109,9 +109,8 @@ export function ProjectWorkflows() {
 
   if (!selected.agents.length) {
     return (
-      <div className="workflowPanel empty">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        No agents in this project. Add agents to create workflows.
+      <div className="viewRoot workspaceView viewWorkflows"><TopBar />
+        <EmptyState title="Add a team first" description="Workflows pass a task from one agent to the next. Add agents in the room, then come back to order their steps."><button className="pillBtn fillBtn" onClick={() => showView("room")}>Go to room</button></EmptyState>
       </div>
     );
   }

@@ -32,6 +32,7 @@ import { createDashboardWindowManager } from './projectDashboardWindow.js';
 import { readProjectIntegration } from '../workflow/projectIntegration.js';
 import { createWorkflowHost } from './workflowHost.js';
 import { createHttpBackend, validCredentialBinding, type ModelConfig, type ProviderId } from '../backend/httpBackend.js';
+import { CHECKED_TASK_RULES, checkedOutcome, checkedTask, checkPassed, type TaskOutcome } from "./taskRuns.js";
 import { workflowUsesAgent } from "../workflow/runtime.js";
 import { installUrl, isCliLogin, loginState, startLogin } from "./logins.js";
 import { describeSharedFiles, saveSharedFile } from "./sharedFiles.js";
@@ -533,6 +534,9 @@ interface TaskItem {
   attachments?: string[]; // absolute file paths (screenshots, design files) — evidence attached to the task
   createdAt: string;
   sourcePlanningMessageId?: string; // set when this task was promoted from a Planning Board message (M10 phase 3)
+  checkerAgentId?: string; // reviews the result before it counts as done; "" means the user chose no check
+  running?: boolean; // the app is working on it now
+  note?: string; // how the last run ended, in plain words
 }
 
 // ── Planning board (M10 phase 3): freeform per-project idea thread that sits
@@ -630,6 +634,51 @@ function loadTasks(project: Project): TaskItem[] {
 function saveTasks(project: Project, tasks: TaskItem[]): void {
   mkdirSync(join(project.path, ".agentic-controlroom"), { recursive: true });
   writeFileSync(tasksFile(project), JSON.stringify(tasks, null, 2));
+}
+
+function patchTask(project: Project, id: string, patch: Partial<TaskItem>): void {
+  const tasks = loadTasks(project);
+  const task = tasks.find((t) => t.id === id);
+  if (!task) return; // removed from the board while it ran
+  Object.assign(task, patch);
+  saveTasks(project, tasks);
+}
+
+function recoverInterruptedTasks(): void {
+  for (const project of loadProjects()) {
+    for (const t of loadTasks(project)) if (t.running) patchTask(project, t.id, { running: false, status: "todo", note: "Stopped: the app closed before it finished" });
+  }
+}
+
+/** Start a board task and move it by what really happened. */
+function runTask(project: Project, id: string): void {
+  const task = loadTasks(project).find((t) => t.id === id);
+  if (!task) throw new Error("Task not found");
+  if (task.running) throw new Error("This task is already running.");
+  const agent = project.agents?.find((a) => a.id === task.assigneeAgentId);
+  if (!agent) throw new Error("Pick an assignee first");
+  const checker = task.checkerAgentId && task.checkerAgentId !== agent.id ? project.agents?.find((a) => a.id === task.checkerAgentId) : undefined;
+  if (task.checkerAgentId && task.checkerAgentId !== agent.id && !checker) throw new Error("The agent chosen to check this task was removed. Choose another.");
+  if (checker && checker.worktreePath !== agent.worktreePath) throw new Error(`${checker.name} works in a different copy of the project, so it cannot see ${agent.name}'s files. Choose another checker, or "No one".`);
+  const busy = checker ? [...running].some((k) => k === project.id || k.startsWith(`${project.id}:`)) : running.has(project.id) || running.has(`${project.id}:${agent.id}`);
+  if (busy) throw new Error(checker ? "Agents in this project are still working. Send it when they finish." : `${agent.name} is still working. Send it when it finishes.`);
+  const text = [`[Task] ${task.title}`, task.description, shareWith(project, agent, task.attachments ?? [])].filter(Boolean).join("\n\n");
+  const finish = (outcome: TaskOutcome) => patchTask(project, id, { ...outcome, running: false });
+  const started: Partial<TaskItem> = { status: "in_progress", running: true, note: undefined };
+  if (!checker) {
+    patchTask(project, id, started);
+    void sendToAgent(project, agent, text).then(finish, (err) => finish({ status: "todo", note: `Stopped: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300) }));
+    return;
+  }
+  patchTask(project, id, started);
+  workflowHost.start(project, `${text}\n\n${CHECKED_TASK_RULES}`, false, {
+    definition: checkedTask(task.title, agent.id, checker.id),
+    prepareAgent: ({ step, context, input }) => {
+      const review = step.id === "fix-findings" ? context.latest("step-output", "check-work")?.data : undefined;
+      return checkPassed(review) ? { prompt: input, skipReason: "The check passed" } : { prompt: input };
+    },
+    onFinish: (run, error) => finish(run ? checkedOutcome(run, checker.name) : { status: "todo", note: `Stopped: ${error}`.slice(0, 300) }),
+  }).catch((err) => finish({ status: "todo", note: `Stopped: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300) }));
 }
 
 // ── File IDE (M9): sandboxed browse/edit/save under the project root ──
@@ -973,7 +1022,7 @@ const defaultAccountId = (provider: string) => `default-${provider}`;
 async function listLogins() {
   const [claude, codex, cursor] = await Promise.all([loginState("claude"), loginState("codex"), loginState("cursor")]);
   const ids = new Set(loadAccounts().map((a) => a.id));
-  return { cli: { claude, codex, cursor }, keys: KEY_PROVIDERS.filter((p) => ids.has(defaultAccountId(p))) };
+  return { cli: { claude: claude.state, codex: codex.state, cursor: cursor.state }, expiresAt: { claude: claude.expiresAt }, keys: KEY_PROVIDERS.filter((p) => ids.has(defaultAccountId(p))) };
 }
 
 function setLoginKey(provider: unknown, key: unknown): void {
@@ -1344,7 +1393,7 @@ const workflowHost = createWorkflowHost({
 
 // ── direct message to one agent ────────────────────────────────
 
-async function sendToAgent(project: Project, agent: AgentRef, prompt: string): Promise<void> {
+async function sendToAgent(project: Project, agent: AgentRef, prompt: string): Promise<TaskOutcome> {
   const key = `${project.id}:${agent.id}`;
   if (running.has(project.id)) throw new Error("This project has agents already working.");
   if (running.has(key)) throw new Error(`${agent.name} is still working.`);
@@ -1387,11 +1436,15 @@ async function sendToAgent(project: Project, agent: AgentRef, prompt: string): P
     }
     log.post(agent.id, agent.name, reply);
     checkQuota(project, agent, reply);
-    log.agentState(agent.id, isQuestionLike(reply) ? "needs" : "done");
+    const asks = isQuestionLike(reply);
+    log.agentState(agent.id, asks ? "needs" : "done");
+    return asks ? { status: "in_progress", note: `${agent.name} is waiting for your answer` } : { status: "done", note: "Finished without a check" };
   } catch (err) {
     postError(project, err, agent.id);
-    checkQuota(project, agent, err instanceof Error ? err.message : String(err));
+    const message = err instanceof Error ? err.message : String(err);
+    checkQuota(project, agent, message);
     log.agentState(agent.id, "idle");
+    return { status: "todo", note: `Stopped: ${message}`.slice(0, 300) };
   } finally {
     running.delete(key);
     runningProcs.delete(key);
@@ -1980,6 +2033,12 @@ app.whenReady().then(() => {
   });
   registerHandler("attachments:open", (_e, path: string) => shell.openPath(path));
 
+  recoverInterruptedTasks();
+  registerHandler("tasks:send", (_e, { projectId, id }: { projectId: string; id: string }) => {
+    const project = loadProjects().find((p) => p.id === projectId);
+    if (!project) throw new Error("Project not found");
+    runTask(project, id);
+  });
   registerHandler("tasks:list", (_e, projectId: string) => {
     const project = loadProjects().find((p) => p.id === projectId);
     return project ? loadTasks(project) : [];
