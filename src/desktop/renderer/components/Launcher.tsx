@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useStore } from "../store";
 import { fuzzyMatch } from "../lib/fuzzy";
 import { elapsedLabel } from "../lib/agents";
+import { LoginStrip } from "./Logins";
 import { GithubPanel } from "./GithubPanel";
 import type { Project } from "../types";
 
@@ -116,6 +117,7 @@ export function Launcher({ onNewAgent }: { onNewAgent: () => void }) {
             </button>
           </div>
           <p className="lnSub dim">Open a workspace, assemble a team and keep its work in one place.</p>
+          <LoginStrip />
 
           {projects.length > 0 && (
             <input

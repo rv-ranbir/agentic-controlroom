@@ -1,0 +1,97 @@
+import { useCallback, useEffect, useState } from "react";
+import { useStore } from "../store";
+import type { LoginInfo } from "../types";
+import "./Logins.css";
+
+const CLIS = [
+  { id: "claude", name: "Claude", detail: "Uses your Claude plan" },
+  { id: "codex", name: "ChatGPT", detail: "Uses your ChatGPT plan through Codex" },
+  { id: "cursor", name: "Cursor", detail: "Uses your Cursor plan" },
+] as const;
+const KEYS = [
+  { id: "openrouter", name: "OpenRouter" }, { id: "openai", name: "OpenAI API" },
+  { id: "anthropic", name: "Anthropic API" }, { id: "gemini", name: "Gemini API" },
+] as const;
+const LABEL = { "signed-in": "Signed in", "signed-out": "Not signed in", "not-installed": "Not installed" };
+
+function useLogins() {
+  const [info, setInfo] = useState<LoginInfo | null>(null);
+  const refresh = useCallback(() => api.listLogins().then(setInfo).catch((err) => useStore.getState().showToast(String(err))), []);
+  useEffect(() => {
+    void refresh();
+    const onFocus = () => void refresh(); // coming back from the browser sign-in
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refresh]);
+  return { info, setInfo, refresh };
+}
+
+/** One-line summary for the Projects page. */
+export function LoginStrip() {
+  const { info } = useLogins();
+  return (
+    <div className="loginStrip" aria-label="Logins">
+      {CLIS.map((c) => (
+        <span key={c.id}><span className={`loginDot ${info?.cli[c.id] ?? ""}`} />{c.name}: {info ? LABEL[info.cli[c.id]].toLowerCase() : "checking…"}</span>
+      ))}
+      <button type="button" className="pillBtn ghostBtn mono" onClick={() => useStore.getState().showView("admin")}>manage logins</button>
+    </div>
+  );
+}
+
+export function LoginsCard({ allowed }: { allowed: string[] }) {
+  const { info, setInfo, refresh } = useLogins();
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  const [checking, setChecking] = useState(false);
+  const { showToast } = useStore.getState();
+  const attempt = async (work: () => Promise<unknown>, done?: string) => {
+    try { await work(); if (done) showToast(done); return true; }
+    catch (err) { showToast((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, "")); return false; }
+  };
+  const off = (id: string) => !allowed.includes(id) && <span className="loginNote">Turned off under “Providers &amp; agents” below</span>;
+
+  return (
+    <section aria-label="Logins" className="settingsCard loginsCard">
+      <div className="settingsCardHeading">
+        <div><span className="settingsEyebrow">Accounts</span><h2>Logins</h2></div>
+        <button type="button" className="pillBtn ghostBtn mono" disabled={checking} onClick={async () => { setChecking(true); await refresh(); setChecking(false); }}>{checking ? "checking…" : "check again"}</button>
+      </div>
+      <p className="settingsDescription">Sign in once. Every project and agent on this computer can then use it.</p>
+      <ul className="loginRows">
+        {CLIS.map((c) => {
+          const state = info?.cli[c.id];
+          return (
+            <li key={c.id}>
+              <span className={`loginDot ${state ?? ""}`} />
+              <span className="loginName"><strong>{c.name}</strong><span>{c.detail}</span>{off(c.id)}</span>
+              <span className="loginState">{state ? LABEL[state] : "Checking…"}</span>
+              {state === "not-installed"
+                ? <button type="button" className="pillBtn ghostBtn mono" onClick={() => void attempt(() => api.openLoginInstall(c.id))}>how to install</button>
+                : <button type="button" className={`pillBtn mono ${state === "signed-out" ? "fillBtn" : "ghostBtn"}`} disabled={!state} aria-label={`${state === "signed-in" ? "Switch account" : "Sign in"} for ${c.name}`}
+                    onClick={() => void attempt(() => api.startLogin(c.id), `Finish signing in to ${c.name} in the window that opened`)}>{state === "signed-in" ? "switch account" : "sign in"}</button>}
+            </li>
+          );
+        })}
+      </ul>
+      <details className="loginKeys">
+        <summary>Pay-as-you-go API keys (optional)</summary>
+        <p className="settingsDescription">Billed separately by each provider. Keys are encrypted on this computer and used by every project, unless a project has its own.</p>
+        <ul className="loginRows">
+          {KEYS.map((k) => {
+            const saved = info?.keys.includes(k.id);
+            return (
+              <li key={k.id}>
+                <span className={`loginDot ${saved ? "signed-in" : "signed-out"}`} />
+                <span className="loginName"><strong>{k.name}</strong>{off(k.id)}</span>
+                <input className="fInput mono" type="password" autoComplete="off" aria-label={`${k.name} key`} placeholder={saved ? "Key saved" : "Paste key"} value={keys[k.id] ?? ""} onChange={(e) => setKeys({ ...keys, [k.id]: e.target.value })} />
+                <button type="button" className="pillBtn ghostBtn mono" disabled={!keys[k.id]?.trim()} aria-label={`Save ${k.name} key`}
+                  onClick={async () => { if (await attempt(async () => setInfo(await api.setLoginKey(k.id, keys[k.id].trim())), `${k.name} key saved`)) setKeys({ ...keys, [k.id]: "" }); }}>save</button>
+                {saved && <button type="button" className="pillBtn ghostBtn mono" aria-label={`Remove ${k.name} key`} onClick={() => void attempt(async () => setInfo(await api.setLoginKey(k.id, "")), `${k.name} key removed`)}>remove</button>}
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+    </section>
+  );
+}

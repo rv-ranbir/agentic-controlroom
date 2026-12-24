@@ -1,3 +1,4 @@
+import { LoginsCard } from "./Logins";
 import "./Settings.css";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { useEffect, useState } from "react";
@@ -139,6 +140,7 @@ export function AdminPanel() {
       </header>
       <div className="settingsScroll"><main className="settingsContent">
         <div className="settingsIntro"><span className="settingsEyebrow">Agent Room / Preferences</span><h1>Workspace settings</h1><p>Choose your workspace’s appearance and how your agents use context.</p></div>
+        <LoginsCard allowed={config.globalAllowlist} />
         <div className="settingsGrid">
         <AppearanceSettings />
         <section aria-label="Token saving" className="settingsCard savingCard">
