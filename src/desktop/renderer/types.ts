@@ -1,3 +1,9 @@
+import type { AuditEvent } from "../../harness/audit";
+import type { EffectivePolicy, ExecutionPolicy } from "../../harness/types";
+import type { ExecutionState } from "../../harness/projectHarness";
+
+export type { AuditEvent, EffectivePolicy, ExecutionPolicy, ExecutionState };
+
 export interface AgentRef {
   id: string;
   roleId?: string;
@@ -7,13 +13,15 @@ export interface AgentRef {
   extraArgs?: string[];
   worktreePath?: string;
   skillIds?: string[];
+  provider?: Project["backend"];
+  keyEnv?: string;
 }
 
 export interface Project {
   id: string;
   name: string;
   path: string;
-  backend: "cursor" | "claude" | "openrouter";
+  backend: "codex" | "cursor" | "claude" | "openrouter" | "openai" | "anthropic" | "gemini" | "ollama";
   model?: string;
   agents: AgentRef[];
   repoUrl?: string;
@@ -29,6 +37,11 @@ export interface Msg {
   agentId?: string;
   role: string;
   message: string;
+  viewId?: string;
+  revision?: number;
+  previousArtifactId?: string;
+  artifactId?: string;
+  rawReply?: string;
 }
 
 export interface LibraryAgent {
@@ -59,6 +72,7 @@ export interface Category {
   members: TeamMember[];
 }
 export interface AdminConfig {
+  tokenSaving: boolean;
   globalAllowlist: Project["backend"][];
   categoryAllowlist: Record<string, Project["backend"][]>;
   categories: Category[];
@@ -77,6 +91,10 @@ export interface TaskItem {
 }
 
 export interface PlanningMessage {
+  viewId?: string;
+  revision?: number;
+  previousArtifactId?: string;
+  artifactId?: string;
   id: string;
   authorId: string;
   authorName: string;
@@ -89,6 +107,14 @@ export interface RoomEvent {
   projectId: string;
   kind: "message" | "status" | "agentState" | "activity" | "running" | "done";
   [k: string]: unknown;
+}
+
+/** An active meeting/debate session, as tracked by the main-process office presence registry. */
+export interface OfficeSession {
+  id: string;
+  projectId: string;
+  kind: "meeting" | "debate" | "planning";
+  agentIds: string[];
 }
 
 export type Bucket = "needs" | "review" | "active" | "seen" | "idle";
@@ -115,8 +141,21 @@ export interface CommitRecord {
 }
 
 export interface DesktopApi {
+  getAgentContexts(projectId:string,agentId:string):Promise<import('../../harness/contextSession').ContextInspection[]>;
+  getContextSource(projectId:string,agentId:string,id:string,checkpointId:string):Promise<import('../../harness/context').ContextManifest>;
+  compactAgentContext(projectId:string,agentId:string,id:string):Promise<void>;
+  reconcileAgentContext(projectId:string,agentId:string,id:string):Promise<void>;
+  saveProjectUsage(projectId:string,format:'json'|'csv',filter?:import('../../harness/usage').UsageFilter):Promise<boolean>;
+  getProjectUsage(projectId:string,filter?:import('../../harness/usage').UsageFilter):Promise<import('../../harness/usage').UsageReport>;
+  exportProjectUsage(projectId:string,format:'json'|'csv',filter?:import('../../harness/usage').UsageFilter):Promise<string>;
+  getExecutionState(projectId: string): Promise<ExecutionState>;
+  saveExecutionPolicy(projectId: string, policy: ExecutionPolicy): Promise<ExecutionState>;
+  cancelExecutionRun(projectId: string, runId: string): Promise<boolean>;
+  updateAgentRuntime(id:string,agentId:string,config:{provider:string;model:string;keyEnv:string}):Promise<void>;
   listRoles(): Promise<AgentRef[]>;
   listProjects(): Promise<Project[]>;
+  getProjectDashboard(id:string):Promise<{label:string;url:string}|null>;
+  openProjectDashboard(id:string):Promise<void>;
   addProject(): Promise<Project | null>;
   cloneRepo(url: string): Promise<Project | null>;
   githubConnect(token: string): Promise<{ login: string }>;
@@ -147,6 +186,7 @@ export interface DesktopApi {
   removeTeam(id: string): Promise<void>;
 
   getAdminConfig(): Promise<AdminConfig>;
+  setTokenSaving(enabled: boolean): Promise<AdminConfig>;
   setGlobalAllowlist(list: Project["backend"][]): Promise<AdminConfig>;
   setCategoryAllowlist(categoryId: string, list: Project["backend"][]): Promise<AdminConfig>;
   addCategory(label: string): Promise<AdminConfig>;
@@ -192,7 +232,7 @@ export interface DesktopApi {
   removeSecret(projectId: string, key: string): Promise<string[]>;
   setAgentModel(projectId: string, agentId: string, model: string): Promise<AgentRef>;
   listAccounts(): Promise<{ id: string; provider: string; name: string; envKeys: string[] }[]>;
-  addAccount(provider: "claude" | "cursor" | "openrouter", name: string, env: Record<string, string>): Promise<{ id: string; provider: string; name: string; envKeys: string[] }[]>;
+  addAccount(provider: "codex" | "claude" | "cursor" | "openrouter" | "openai" | "anthropic" | "gemini" | "ollama", name: string, env: Record<string, string>): Promise<{ id: string; provider: string; name: string; envKeys: string[] }[]>;
   removeAccount(id: string): Promise<{ id: string; provider: string; name: string; envKeys: string[] }[]>;
   setActiveAccount(projectId: string, accountId?: string): Promise<Project>;
   onQuotaEvent(cb: (e: { projectId: string; agentId: string }) => void): () => void;
@@ -202,8 +242,12 @@ export interface DesktopApi {
   getMemory(projectId: string): Promise<string>;
   setMemory(projectId: string, text: string): Promise<void>;
   getRunning(): Promise<string[]>;
+  getOfficePresence(): Promise<OfficeSession[]>;
+  onOfficePresence(cb: (sessions: OfficeSession[]) => void): () => void;
   gitBranch(path: string): Promise<string>;
   getDiff(path: string): Promise<DiffResult>;
+  getArtifactThumbnail(projectId:string,artifactId:string):Promise<{dataUrl:string;width:number;height:number}>;
+  getArtifactPreview(projectId: string, artifactId: string): Promise<{ title: string; html: string }>;
   onEvent(cb: (e: RoomEvent) => void): void;
 }
 
