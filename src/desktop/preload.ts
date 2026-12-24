@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld("api", {
   removeAgent: (projectId: string, agentId: string) => ipcRenderer.invoke("agents:remove", { projectId, agentId }),
   getLog: (id: string) => ipcRenderer.invoke("room:log", id),
   runTask: (projectId: string, task: string) => ipcRenderer.invoke("room:run", { projectId, task }),
+  setAgentArchived: (projectId: string, agentId: string, archived: boolean) => ipcRenderer.invoke("agents:setArchived", { projectId, agentId, archived }),
+  checkAgentRemoval: (projectId: string, agentId: string) => ipcRenderer.invoke("agents:removalCheck", { projectId, agentId }),
   sendToAgent: (projectId: string, agentId: string, prompt: string) =>
     ipcRenderer.invoke("agent:send", { projectId, agentId, prompt }),
   pauseAgent: (projectId: string, agentId: string) => ipcRenderer.invoke("agent:pause", { projectId, agentId }),

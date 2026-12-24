@@ -40,11 +40,11 @@ export function createWorkflowHost(o:Options){
   }
   return {dataUrl:thumbnail.toDataURL(),...thumbnail.getSize()};
  }
- function validate(p:RuntimeProject,d:WorkflowDefinition,depth=0,allowTools=false){
+ function validate(p:RuntimeProject,d:WorkflowDefinition,depth=0,allowTools=false,allowMissing=false){
   if(!d||typeof d.id!=='string'||!d.id.trim()||typeof d.name!=='string'||!d.name.trim()||!Array.isArray(d.steps)||!d.steps.length||d.steps.length>100||depth>3)throw new Error('Choose a workflow name and at least one agent step.');
-  const ids=new Set<string>();for(const s of d.steps){if(!s||typeof s.id!=='string'||!s.id.trim()||ids.has(s.id))throw new Error('Step IDs must be unique');ids.add(s.id);if([s.agentId,s.workflow,s.tool].filter(a=>a!==undefined).length!==1 || (s.tool!==undefined&&!allowTools))throw new Error('Choose an agent or a child workflow');if(s.workflow)validate(p,s.workflow,depth+1,allowTools);else if(s.tool===undefined&&!p.agents?.some(a=>a.id===s.agentId))throw new Error('Workflow references a missing agent');}
+  const ids=new Set<string>();for(const s of d.steps){if(!s||typeof s.id!=='string'||!s.id.trim()||ids.has(s.id))throw new Error('Step IDs must be unique');ids.add(s.id);if([s.agentId,s.workflow,s.tool].filter(a=>a!==undefined).length!==1 || (s.tool!==undefined&&!allowTools))throw new Error('Choose an agent or a child workflow');if(s.workflow)validate(p,s.workflow,depth+1,allowTools,allowMissing);else if(!allowMissing&&s.tool===undefined&&!p.agents?.some(a=>a.id===s.agentId))throw new Error('Workflow references a missing agent. Choose another one in workflows & artifacts.');}
  }
- function get(p:RuntimeProject):(WorkflowDefinition & {projectManaged?:boolean})|null{const template=readProjectIntegration(p.path);if(template){validate(p,template.workflow,0,true);return {...template.workflow,projectManaged:true};}if(!existsSync(file(p)))return null;const raw=readFileSync(file(p),'utf8');if(raw.length>65536)throw new Error('Workflow is too large');const d=JSON.parse(raw);validate(p,d);return d;}
+ function get(p:RuntimeProject):(WorkflowDefinition & {projectManaged?:boolean})|null{const template=readProjectIntegration(p.path);if(template){validate(p,template.workflow,0,true);return {...template.workflow,projectManaged:true};}if(!existsSync(file(p)))return null;const raw=readFileSync(file(p),'utf8');if(raw.length>65536)throw new Error('Workflow is too large');const d=JSON.parse(raw);validate(p,d,0,false,true);return d;} // an archived or deleted agent must not lock the editor; save and start still check
  async function start(p:RuntimeProject,input:string,fixture=false){
   if(fixture&&typeof input==='string'&&!input.trim())input='Run the project fixture';
   if(typeof input!=='string'||!input.trim()||input.length>20000)throw new Error('Enter a task of at most 20,000 characters');
@@ -101,5 +101,5 @@ export function createWorkflowHost(o:Options){
    await preview.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${escape(a.title)}</title><style>body{background:#1b1814;color:#f2eadb;font:15px system-ui;padding:24px}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>${escape(a.title)}</h1>${/\.html?$/i.test(path)?raw.toString('utf8'):'<pre>'+escape(raw.toString('utf8'))+'</pre>'}`));
   });
  }
- return {start,register};
+ return {start,register,get};
 }

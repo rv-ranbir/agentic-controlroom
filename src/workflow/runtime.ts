@@ -89,6 +89,11 @@ export interface ExecuteWorkflowOptions {
   afterAgent?: (args: WorkflowAgentArgs & { reply: string }) => Promise<unknown> | unknown;
 }
 
+/** Whether any step, including steps in child workflows, runs or owns work as this agent. */
+export function workflowUsesAgent(definition: WorkflowDefinition, agentId: string): boolean {
+  return definition.steps.some((s) => s.agentId === agentId || s.ownerId === agentId || (!!s.workflow && workflowUsesAgent(s.workflow, agentId)));
+}
+
 const MAX_PROMPT_CHARS = 60000;
 
 interface ResolvedLimits {

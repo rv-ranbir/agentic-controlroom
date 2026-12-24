@@ -32,6 +32,7 @@ import { createDashboardWindowManager } from './projectDashboardWindow.js';
 import { readProjectIntegration } from '../workflow/projectIntegration.js';
 import { createWorkflowHost } from './workflowHost.js';
 import { createHttpBackend, validCredentialBinding, type ModelConfig, type ProviderId } from '../backend/httpBackend.js';
+import { workflowUsesAgent } from "../workflow/runtime.js";
 import { installUrl, isCliLogin, loginState, startLogin } from "./logins.js";
 import { describeSharedFiles, saveSharedFile } from "./sharedFiles.js";
 import { OfficePresenceRegistry } from './officePresence.js';
@@ -76,6 +77,7 @@ interface Project {
   backend: BackendId;
   model?: string;
   agents?: AgentRef[];
+  archivedAgents?: AgentRef[]; // hidden from every list and run; restored as they were
   repoUrl?: string; // present when this room was created by cloning a repository
   zone?: "Work" | "Personal" | "Side";
   lastOpenedAt?: number; // ms epoch, bumped on selectProject — drives the Launcher's recents ordering
@@ -568,6 +570,14 @@ function postPlanningMessage(project: Project, entry: Omit<PlanningMessage, "id"
 // activity streaming — the chat room's sendToAgent() has all that, but wiring the same event
 // plumbing into a second log was out of scope for the MVP. Upgrade if planning threads get long
 // enough that agents need cross-comment memory.
+function assertAgentIdle(project: Project, agentId: string): void {
+  const key = `${project.id}:${agentId}`;
+  const harness = [...projectHarnesses.values()].find((h) => h.projectId === project.id);
+  if (running.has(project.id) || running.has(key) || ptySessions.has(key) || harness?.state().active.some((r) => r.agentIds.includes(agentId))) {
+    throw new Error("This agent is still working. Stop it or close its terminal first.");
+  }
+}
+
 function shareWith(project: Project, agent: AgentRef | undefined, paths: string[]): string {
   const provider = effectiveProvider(project, agent);
   // ponytail: a whole-team run shares from the project folder; agents in their own worktree may not
@@ -1665,7 +1675,7 @@ app.whenReady().then(() => {
       if (role) {
         // M9: multiple instances of the same role are allowed — each gets its own
         // unique id (and worktree/branch, if requested), never the bare role id.
-        const existing = p.agents!.filter((a) => a.roleId === roleId || a.id === roleId).length;
+        const existing = [...p.agents!, ...(p.archivedAgents ?? [])].filter((a) => a.roleId === roleId || a.id === roleId).length;
         const id = existing === 0 ? roleId : `${roleId}-${randomUUID().slice(0, 8)}`;
         const name = existing === 0 ? role.name : `${role.name} ${existing + 1}`;
         const worktreePath = useWorktree ? createWorktree(p, id) : undefined;
@@ -1707,11 +1717,42 @@ app.whenReady().then(() => {
     const projects = loadProjects();
     const p = projects.find((x) => x.id === projectId);
     if (!p) return null;
-    const agent = p.agents!.find((a) => a.id === agentId);
+    assertAgentIdle(p, agentId);
+    const agent = [...p.agents!, ...(p.archivedAgents ?? [])].find((a) => a.id === agentId);
     if (agent?.worktreePath) removeWorktree(p, agent.worktreePath);
     p.agents = p.agents!.filter((a) => a.id !== agentId);
+    p.archivedAgents = p.archivedAgents?.filter((a) => a.id !== agentId);
     saveProjects(projects);
     return p;
+  });
+
+  registerHandler("agents:setArchived", (_e, { projectId, agentId, archived }: { projectId: string; agentId: string; archived: boolean }) => {
+    const projects = loadProjects();
+    const p = projects.find((x) => x.id === projectId);
+    if (!p) return null;
+    if (archived) assertAgentIdle(p, agentId);
+    const from = archived ? p.agents! : (p.archivedAgents ?? []);
+    const agent = from.find((a) => a.id === agentId);
+    if (!agent) return p;
+    const rest = from.filter((a) => a.id !== agentId);
+    if (archived) { p.agents = rest; p.archivedAgents = [...(p.archivedAgents ?? []), agent]; }
+    else { p.archivedAgents = rest; p.agents = [...p.agents!, agent]; }
+    saveProjects(projects);
+    return p;
+  });
+
+  registerHandler("agents:removalCheck", (_e, { projectId, agentId }: { projectId: string; agentId: string }) => {
+    const p = loadProjects().find((x) => x.id === projectId);
+    if (!p) throw new Error("Project not found");
+    let inWorkflow = false;
+    try { const w = workflowHost.get(p); inWorkflow = !!w && workflowUsesAgent(w, agentId); } catch { /* an unreadable workflow cannot run anyway */ }
+    const agent = [...p.agents!, ...(p.archivedAgents ?? [])].find((a) => a.id === agentId);
+    let unsavedWork = false;
+    if (agent?.worktreePath && existsSync(agent.worktreePath)) {
+      try { unsavedWork = execFileSync("git", ["status", "--porcelain"], { cwd: agent.worktreePath }).toString().trim() !== ""; }
+      catch { unsavedWork = true; }
+    }
+    return { inWorkflow, unsavedWork };
   });
 
   registerHandler("room:log", (_e, id: string) => {

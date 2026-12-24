@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ChatLog } from '../chatroom/log.js';
 import type { AgentBackend, RoleConfig } from '../backend/agentBackend.js';
-import { executeWorkflow, listRuns, recoverInterruptedRuns, type WorkflowDefinition } from './runtime.js';
+import { workflowUsesAgent, executeWorkflow, listRuns, recoverInterruptedRuns, type WorkflowDefinition } from './runtime.js';
 
 function tmp(prefix: string) {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -366,4 +366,9 @@ test('a long earlier result never hides the newest one, and the task is not repe
   assert.match(prompts[2], /YOUR STEP: fix \(3 of 3\)/);
   assert.match(prompts[2], /OLD-DRAFT[^]*\[cut: too long\][^]*NEWEST-FINDING/);
   assert.equal(prompts[2].split('UNIQUE-TASK').length, 2);
+});
+
+test('workflowUsesAgent looks inside child workflows and step owners', () => {
+  const wf: WorkflowDefinition = { id: 'a', name: 'A', steps: [{ id: '1', tool: 't', ownerId: 'dev' }, { id: '2', workflow: { id: 'b', name: 'B', steps: [{ id: '3', agentId: 'qa' }] } }] };
+  assert.deepEqual(['dev', 'qa', 'pm'].map((id) => workflowUsesAgent(wf, id)), [true, true, false]);
 });

@@ -33,7 +33,7 @@ export function Roster({ onAddAgent }: { onAddAgent: () => void }) {
   const stateSince = useStore((s) => s.stateSince);
   const localSeen = useStore((s) => s.localSeen);
   const localForceActive = useStore((s) => s.localForceActive);
-  const { selectAgent, toggleSplit, showView } = useStore.getState();
+  const { selectAgent, toggleSplit, showView, restoreAgent, removeAgent } = useStore.getState();
   const [teamsOpen, setTeamsOpen] = useState(false);
 
   return (
@@ -76,6 +76,18 @@ export function Roster({ onAddAgent }: { onAddAgent: () => void }) {
             </div>
           );
         })}
+        {!!project?.archivedAgents?.length && (
+          <details className="archivedAgents">
+            <summary>Archived ({project.archivedAgents.length})</summary>
+            {project.archivedAgents.map((a) => (
+              <div key={a.id}>
+                <span title={a.name}>{a.name}</span>
+                <button type="button" className="pillBtn ghostBtn mono" aria-label={`Restore ${a.name}`} onClick={() => void restoreAgent(a.id)}>restore</button>
+                <button type="button" className="pillBtn ghostBtn mono" aria-label={`Delete ${a.name}`} onClick={() => void removeAgent(a.id)}>delete</button>
+              </div>
+            ))}
+          </details>
+        )}
       </div>
       <div id="rosterFooter" className="mono dim">
         <span>j / k &middot; walk</span>

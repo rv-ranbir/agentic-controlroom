@@ -33,6 +33,10 @@
 }
 .bucketHead .n { font-family: var(--mono); }
 #rosterFooter { padding: 8px 12px; border-top: 1px solid var(--rule); font-size: 10px; display: flex; justify-content: space-between; }
+.archivedAgents { padding: 10px 12px; font-size: 12px; color: var(--ink-70); }
+.archivedAgents summary { cursor: pointer; }
+.archivedAgents > div { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
+.archivedAgents > div span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rosterEmpty { padding: 10px 12px; font-size: 11.5px; color: var(--ink-50); font-style: italic; }
 #rail { width: 54px; flex-shrink: 0; background: var(--paper); border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); }
 #railCanvas { display: block; width: 100%; height: 100%; }
