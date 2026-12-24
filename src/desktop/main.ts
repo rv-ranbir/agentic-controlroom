@@ -32,6 +32,7 @@ import { createDashboardWindowManager } from './projectDashboardWindow.js';
 import { readProjectIntegration } from '../workflow/projectIntegration.js';
 import { createWorkflowHost } from './workflowHost.js';
 import { createHttpBackend, validCredentialBinding, type ModelConfig, type ProviderId } from '../backend/httpBackend.js';
+import { describeSharedFiles, saveSharedFile } from "./sharedFiles.js";
 import { OfficePresenceRegistry } from './officePresence.js';
 
 // Keep diagnostics local; never record request arguments or complete provider streams.
@@ -547,6 +548,13 @@ function postPlanningMessage(project: Project, entry: Omit<PlanningMessage, "id"
 // activity streaming — the chat room's sendToAgent() has all that, but wiring the same event
 // plumbing into a second log was out of scope for the MVP. Upgrade if planning threads get long
 // enough that agents need cross-comment memory.
+function shareWith(project: Project, agent: AgentRef | undefined, paths: string[]): string {
+  const provider = effectiveProvider(project, agent);
+  // ponytail: a whole-team run shares from the project folder; agents in their own worktree may not
+  // be able to read it there. Copy per agent if teams start mixing worktrees and attachments.
+  return describeSharedFiles(agent?.worktreePath ?? project.path, paths, provider !== "openrouter" && !HTTP_BACKENDS.has(provider));
+}
+
 async function postPlanningComment(project: Project, agent: AgentRef): Promise<PlanningMessage> {
   const role = prependMemory(
     appendSkills(
@@ -555,10 +563,12 @@ async function postPlanningComment(project: Project, agent: AgentRef): Promise<P
     ),
     project,
   );
-  const thread = loadPlanning(project)
+  const messages = loadPlanning(project);
+  const thread = messages
     .map((m) => `[${m.authorName}] ${m.text}`)
     .join("\n\n");
-  const prompt = `Planning board so far:\n${thread}\n\nAdd your comment — an idea, a question, or feedback on what's there. Keep it short.`;
+  const files = shareWith(project, agent, [...new Set(messages.flatMap((m) => m.attachments ?? []))]);
+  const prompt = `Planning board so far:\n${thread}\n\n${files ? `${files}\n\n` : ""}Add your comment — an idea, a question, or feedback on what's there. Keep it short.`;
   const backend = makeBackend(project, agent, 'planning');
   // Session begins here, right before the provider call — not while building the
   // prompt above — so the strategy room only shows the agent for the duration it's
@@ -1859,6 +1869,18 @@ app.whenReady().then(() => {
   registerHandler("attachments:pick", async () => {
     const res = await dialog.showOpenDialog(win!, { properties: ["openFile"] });
     return res.canceled ? null : res.filePaths[0];
+  });
+  registerHandler("attachments:save", (_e, { projectId, name, bytes }: { projectId: string; name: string; bytes: Uint8Array }) => {
+    const project = loadProjects().find((p) => p.id === projectId);
+    if (!project) throw new Error("Project not found");
+    return saveSharedFile(project.path, name, bytes);
+  });
+  registerHandler("attachments:share", (_e, { projectId, agentId, paths }: { projectId: string; agentId?: string; paths: string[] }) => {
+    const project = loadProjects().find((p) => p.id === projectId);
+    if (!project) throw new Error("Project not found");
+    const agent = agentId ? project.agents?.find((a) => a.id === agentId) : undefined;
+    if (agentId && !agent) throw new Error("Agent not found");
+    return shareWith(project, agent, paths);
   });
   registerHandler("attachments:open", (_e, path: string) => shell.openPath(path));
 

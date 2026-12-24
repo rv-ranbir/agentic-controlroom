@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useStore } from "../store";
 import { bucketOf } from "../lib/agents";
 import { loadPrompts } from "../lib/promptLibrary";
+import { fileInputHandlers, saveFiles, withFiles } from "../lib/shareFiles";
 import { PromptLibraryModal } from "./PromptLibraryModal";
 
 export function Composer() {
@@ -19,6 +20,8 @@ export function Composer() {
   const [text, setText] = useState("");
   const [prompts, setPrompts] = useState(loadPrompts);
   const [libOpen, setLibOpen] = useState(false);
+  const [files, setFiles] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -36,7 +39,7 @@ export function Composer() {
     setCapturing(true);
     try {
       const path = await api.captureScreenshot(project.id, selectedAgent ?? undefined);
-      setText((t) => (t ? `${t} ${path}` : path));
+      setFiles((f) => [...f, path]);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));
     } finally {
@@ -85,11 +88,28 @@ export function Composer() {
   const placeholder = !selectedAgent ? "Describe a task…" : bucket === "needs" ? `Answer ${agent?.name}…` : `Message ${agent?.name}…`;
   const sendLabel = busy ? "queue" : selectedAgent ? "send" : "run";
 
-  const submit = () => {
-    const v = text.trim();
-    if (!v || !project || !project.agents.length) return;
-    setText("");
-    submitComposer(v);
+  const fail = (err: unknown) => showToast(err instanceof Error ? err.message : String(err));
+  const addFiles = (list: File[]) => {
+    if (project) void saveFiles(project.id, list).then((paths) => setFiles((f) => [...f, ...paths])).catch(fail);
+  };
+  const pickFile = () => void api.pickAttachment().then((path) => { if (path) setFiles((f) => [...f, path]); }).catch(fail);
+
+  const canSend = !!project?.agents.length && !submitting && !!(text.trim() || files.length);
+  const submit = async () => {
+    if (!project || !canSend) return;
+    setSubmitting(true);
+    try {
+      const message = await withFiles(project.id, selectedAgent, text.trim() || "Please look at the attached files.", files);
+      const now = useStore.getState();
+      if (now.selectedProjectId !== project.id || now.selectedAgent !== selectedAgent) throw new Error("You switched agents before the files were ready. Send again.");
+      submitComposer(message);
+      setText("");
+      setFiles([]);
+    } catch (err) {
+      fail(err);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -113,6 +133,16 @@ export function Composer() {
           ))}
         </div>
       )}
+      {files.length > 0 && (
+        <div className="queueRow mono" aria-label="Attached files">
+          {files.map((path, i) => (
+            <span className="chip" key={path + i} title={path}>
+              <span>{path.split(/[\\/]/).pop()}</span>
+              <button type="button" className="chipRemove" aria-label={`Remove ${path.split(/[\\/]/).pop()}`} onClick={() => setFiles((f) => f.filter((_, j) => j !== i))}>&times;</button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="composerRow">
         <button
           className="pillBtn iconBtn ghostBtn"
@@ -121,6 +151,7 @@ export function Composer() {
         >
           /
         </button>
+        <button className="pillBtn ghostBtn mono" title="Attach a file" disabled={!project} onClick={pickFile}>file</button>
         <button
           className="pillBtn ghostBtn mono"
           title="Capture screenshot"
@@ -137,23 +168,25 @@ export function Composer() {
         >
           {transcribing ? "…" : recording ? "stop" : "mic"}
         </button>
-        <input
+        <textarea
           className="composerInput mono"
+          rows={Math.min(8, Math.max(1, text.split("\n").length, Math.ceil(text.length / 110)))}
+          {...fileInputHandlers(addFiles)}
           placeholder={placeholder}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               if (suggestions.length > 0) applySuggestion(suggestions[0].body);
-              else submit();
+              else void submit();
             }
-            if (e.key === "Escape") (e.target as HTMLInputElement).blur();
+            if (e.key === "Escape") e.currentTarget.blur();
           }}
         />
-        <button className="pillBtn sendBtn mono" disabled={!project || !project.agents.length || !text.trim()} onClick={submit}>{sendLabel}</button>
+        <button className="pillBtn sendBtn mono" disabled={!canSend} onClick={() => void submit()}>{sendLabel}</button>
       </div>
-      <div className="hintRow dim mono">&crarr; {busy ? "queue" : "send"} &middot; esc roster</div>
+      <div className="hintRow dim mono">&crarr; {busy ? "queue" : "send"} &middot; shift+&crarr; new line &middot; drop or paste files &middot; esc roster</div>
       {libOpen && <PromptLibraryModal onClose={() => { setLibOpen(false); setPrompts(loadPrompts()); }} />}
     </div>
   );

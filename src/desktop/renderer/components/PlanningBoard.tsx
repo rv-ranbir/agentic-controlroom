@@ -5,6 +5,7 @@ import { AgentMessage } from "./AgentMessage";
 import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { colorFor, initials } from "../lib/agents";
+import { fileInputHandlers, saveFiles } from "../lib/shareFiles";
 import { NewTaskModal } from "./TaskBoard";
 import type { PlanningMessage, Project } from "../types";
 
@@ -39,6 +40,10 @@ export function PlanningBoard() {
     const path = await api.pickAttachment();
     if (path) setAttachments((a) => [...a, path]);
   };
+
+  const dropFiles = (files: File[]) => void saveFiles(project.id, files)
+    .then((paths) => setAttachments((a) => [...a, ...paths]))
+    .catch((err) => showToast(err instanceof Error ? err.message : String(err)));
 
   const askAgent = async (agentId: string) => {
     setBusyAgentId(agentId);
@@ -103,6 +108,7 @@ export function PlanningBoard() {
             rows={2}
             style={{ flex: 1 }}
             placeholder="Post an idea…"
+            {...fileInputHandlers(dropFiles)}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void post(); } }}
