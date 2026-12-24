@@ -32,6 +32,7 @@ import { createDashboardWindowManager } from './projectDashboardWindow.js';
 import { readProjectIntegration } from '../workflow/projectIntegration.js';
 import { createWorkflowHost } from './workflowHost.js';
 import { createHttpBackend, validCredentialBinding, type ModelConfig, type ProviderId } from '../backend/httpBackend.js';
+import { installUrl, isCliLogin, loginState, startLogin } from "./logins.js";
 import { describeSharedFiles, saveSharedFile } from "./sharedFiles.js";
 import { OfficePresenceRegistry } from './officePresence.js';
 
@@ -96,11 +97,14 @@ interface Category {
 }
 
 interface AdminConfig {
+  marketingSeeded?: boolean;
   tokenSaving: boolean;
   globalAllowlist: BackendId[];
   categoryAllowlist: Record<string, BackendId[]>; // categoryId -> subset of globalAllowlist
   categories: Category[];
 }
+
+const MARKETING_ROLES = ["marketing-lead", "market-researcher", "content-writer", "social-media", "fact-checker"];
 
 // Seeded once from the M9.1 hardcoded NewAgentModal ROLE_GROUPS, so the accordion the
 // user already knows keeps working unchanged the first time this file is read.
@@ -109,8 +113,10 @@ function defaultAdminConfig(): AdminConfig {
     { label: "Core team", ids: ["dev", "frontend", "backend", "qa", "devops", "security", "architect", "pm", "sm", "fullstack", "lead"] },
     { label: "Specialists", ids: ["ml-engineer", "data-engineer", "mobile", "ux-writer", "accessibility", "performance", "localization", "playwright"] },
     { label: "Community", ids: ["tech-writer", "sre", "growth", "support-triage"] },
+    { label: "Marketing", ids: MARKETING_ROLES },
   ];
   return {
+    marketingSeeded: true,
     tokenSaving: false,
     globalAllowlist: [...ALL_BACKENDS],
     categoryAllowlist: {},
@@ -129,7 +135,13 @@ function adminConfigFile(): string {
 
 function loadAdminConfig(): AdminConfig {
   try {
-    const config = JSON.parse(readFileSync(adminConfigFile(), "utf8"));
+    const config: AdminConfig = JSON.parse(readFileSync(adminConfigFile(), "utf8"));
+    if (!config.marketingSeeded) { // settings saved before the marketing roles existed; added once, so it can be removed
+      config.marketingSeeded = true;
+      const seed = defaultAdminConfig().categories.find((c) => c.id === "marketing")!;
+      if (!config.categories.some((c) => c.id === seed.id)) config.categories.push({ ...seed, order: config.categories.length });
+      saveAdminConfig(config);
+    }
     return { ...config, tokenSaving: config.tokenSaving === true };
   } catch {
     const config = defaultAdminConfig();
@@ -929,7 +941,7 @@ function saveAccounts(list: Account[]): void {
 }
 
 function listAccountsSafe(): { id: string; provider: string; name: string; envKeys: string[] }[] {
-  return loadAccounts().map((a) => ({ id: a.id, provider: a.provider, name: a.name, envKeys: a.env.map((e) => e.key) }));
+  return loadAccounts().filter((a) => !a.id.startsWith("default-")).map((a) => ({ id: a.id, provider: a.provider, name: a.name, envKeys: a.env.map((e) => e.key) }));
 }
 
 function addAccount(provider: "codex" | "claude" | "cursor" | "openrouter" | "openai" | "anthropic" | "gemini" | "ollama", name: string, env: Record<string, string>): void {
@@ -940,6 +952,27 @@ function addAccount(provider: "codex" | "claude" | "cursor" | "openrouter" | "op
     name,
     env: Object.entries(env).map(([key, value]) => ({ key, enc: safeStorage.encryptString(value).toString("base64") })),
   });
+  saveAccounts(list);
+}
+
+// App-wide API keys from Settings > Logins: used by every project for that provider only,
+// so a key can never move a Claude or ChatGPT subscription login onto API billing.
+const KEY_PROVIDERS = ["openrouter", "openai", "anthropic", "gemini"] as const;
+const defaultAccountId = (provider: string) => `default-${provider}`;
+
+async function listLogins() {
+  const [claude, codex, cursor] = await Promise.all([loginState("claude"), loginState("codex"), loginState("cursor")]);
+  const ids = new Set(loadAccounts().map((a) => a.id));
+  return { cli: { claude, codex, cursor }, keys: KEY_PROVIDERS.filter((p) => ids.has(defaultAccountId(p))) };
+}
+
+function setLoginKey(provider: unknown, key: unknown): void {
+  const known = KEY_PROVIDERS.find((p) => p === provider);
+  if (!known || typeof key !== "string" || /\s/.test(key) || key.length > 1000) throw new Error("That doesn't look like a valid API key.");
+  if (key && !safeStorage.isEncryptionAvailable()) throw new Error("OS keychain encryption isn't available on this machine.");
+  const id = defaultAccountId(known);
+  const list = loadAccounts().filter((a) => a.id !== id);
+  if (key) list.push({ id, provider: known, name: "All projects", env: [{ key: `${known.toUpperCase()}_API_KEY`, enc: safeStorage.encryptString(key).toString("base64") }] });
   saveAccounts(list);
 }
 
@@ -1145,7 +1178,7 @@ function notifyNeedsInput(project: Project, agentId: string): void {
 function createProviderBackend(project: Project, agent?: AgentRef): AgentBackend {
   assertBackendAllowed(project, agent);
   const provider = effectiveProvider(project, agent);
-  const env = { ...process.env, ...resolveSecretsEnv(project.id), ...resolveAccountEnv(project.activeAccountId) } as Record<string, string>;
+  const env = { ...process.env, ...resolveAccountEnv(defaultAccountId(provider)), ...resolveSecretsEnv(project.id), ...resolveAccountEnv(project.activeAccountId) } as Record<string, string>;
   if (HTTP_BACKENDS.has(provider)) {
     const model = agent?.model || project.model;
     if (!model) throw new Error(`Set a model for the "${provider}" provider.`);
@@ -1814,7 +1847,10 @@ app.whenReady().then(() => {
     saveLibrary(loadLibrary().filter((a) => a.id !== id));
   });
 
-  registerHandler("teams:list", () => loadTeams());
+  registerHandler("teams:list", () => [
+    { id: "builtin-marketing", name: "Marketing team", members: MARKETING_ROLES.map((refId) => ({ source: "role", refId })), createdAt: "", builtin: true },
+    ...loadTeams(),
+  ]);
   registerHandler("teams:add", (_e, { name, members }: { name: string; members: TeamMember[] }) => {
     const list = loadTeams();
     const entry: Team = { id: randomUUID(), name, members, createdAt: new Date().toISOString() };
@@ -2071,6 +2107,19 @@ app.whenReady().then(() => {
     return listSecretKeys(projectId);
   });
 
+  registerHandler("logins:list", () => listLogins());
+  registerHandler("logins:start", (_e, id: unknown) => {
+    if (!isCliLogin(id)) throw new Error("Unknown login");
+    startLogin(id, assertAllowedBin);
+  });
+  registerHandler("logins:install", async (_e, id: unknown) => {
+    if (!isCliLogin(id)) throw new Error("Unknown login");
+    await shell.openExternal(installUrl(id));
+  });
+  registerHandler("logins:setKey", (_e, { provider, key }: { provider: unknown; key: unknown }) => {
+    setLoginKey(provider, key);
+    return listLogins();
+  });
   registerHandler("accounts:list", () => listAccountsSafe());
 
   registerHandler("accounts:add", (_e, { provider, name, env }: { provider: "codex" | "claude" | "cursor" | "openrouter" | "openai" | "anthropic" | "gemini" | "ollama"; name: string; env: Record<string, string> }) => {

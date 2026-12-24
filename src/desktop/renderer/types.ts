@@ -58,7 +58,11 @@ export interface TeamMember {
   source: "role" | "library";
   refId: string;
 }
+export type LoginState = "signed-in" | "signed-out" | "not-installed";
+export interface LoginInfo { cli: Record<"claude" | "codex" | "cursor", LoginState>; keys: string[] }
+
 export interface Team {
+  builtin?: boolean;
   id: string;
   name: string;
   members: TeamMember[];
@@ -233,6 +237,10 @@ export interface DesktopApi {
   setSecret(projectId: string, key: string, value: string): Promise<string[]>;
   removeSecret(projectId: string, key: string): Promise<string[]>;
   setAgentModel(projectId: string, agentId: string, model: string): Promise<AgentRef>;
+  listLogins(): Promise<LoginInfo>;
+  startLogin(id: string): Promise<void>;
+  openLoginInstall(id: string): Promise<void>;
+  setLoginKey(provider: string, key: string): Promise<LoginInfo>;
   listAccounts(): Promise<{ id: string; provider: string; name: string; envKeys: string[] }[]>;
   addAccount(provider: "codex" | "claude" | "cursor" | "openrouter" | "openai" | "anthropic" | "gemini" | "ollama", name: string, env: Record<string, string>): Promise<{ id: string; provider: string; name: string; envKeys: string[] }[]>;
   removeAccount(id: string): Promise<{ id: string; provider: string; name: string; envKeys: string[] }[]>;

@@ -88,7 +88,7 @@ export function TeamsModal({ onClose }: { onClose: () => void }) {
                   <div style={{ font: "600 12.5px/1.3 var(--font-body)", color: "var(--ink)" }}>{t.name}</div>
                   <div className="dim mono" style={{ fontSize: 10.5 }}>{t.members.length} agent{t.members.length === 1 ? "" : "s"}</div>
                 </div>
-                <button className="pillBtn ghostBtn mono" style={{ fontSize: 10 }} onClick={() => void removeTeam(t.id)}>remove</button>
+                {!t.builtin && <button className="pillBtn ghostBtn mono" style={{ fontSize: 10 }} onClick={() => void removeTeam(t.id)}>remove</button>}
                 <button className="pillBtn fillBtn mono" style={{ fontSize: 10 }} disabled={busy} onClick={() => void addTeamToProject(t)}>add to project</button>
               </div>
             ))}

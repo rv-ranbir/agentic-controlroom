@@ -43,7 +43,7 @@ html, body { height: 100%; margin: 0; }
 body { font-family: var(--font-body); background: var(--paper); color: var(--ink); }
 .mono { font-family: var(--mono); }
 .dim { color: var(--ink-70); }
-button { font-family: inherit; color: inherit; }
+button { font-family: inherit; color: inherit; background: transparent; }
 
 /* — buttons / pills — */
 .pillBtn {
@@ -169,7 +169,7 @@ button { font-family: inherit; color: inherit; }
 .fInput:focus-visible { outline: 2px solid var(--signal); outline-offset: 0; }
 textarea.fInput { resize: vertical; min-height: 64px; font-family: var(--mono); font-size: 12px; }
 .segGroup { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; }
-.segOpt { padding: 6px 13px; font-size: 12px; cursor: pointer; font-family: var(--mono); }
+.segOpt { border: 0; color: var(--ink); padding: 6px 13px; font-size: 12px; cursor: pointer; font-family: var(--mono); }
 .segOpt + .segOpt { border-left: 1px solid var(--rule); }
 .segOpt.on { background: var(--ink); color: var(--paper); }
 .segOpt:not(.on):hover { background: var(--ink-16); }
