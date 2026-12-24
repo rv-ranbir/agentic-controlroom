@@ -65,8 +65,8 @@ export function TaskBoard() {
   };
 
   const send = async (t: TaskItem) => {
-    if (!t.assigneeAgentId) { showToast("Pick an assignee first"); return; }
     const agent = project.agents.find((a) => a.id === t.assigneeAgentId);
+    if (!t.assigneeAgentId || !agent) { showToast("Pick an assignee first"); return; }
     let message: string;
     try {
       message = await withFiles(project.id, t.assigneeAgentId, `[Task] ${t.title}${t.description ? `\n\n${t.description}` : ""}`, t.attachments ?? []);

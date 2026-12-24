@@ -59,6 +59,8 @@ interface State {
   addAgent(projectId: string, roleId: string, model?: string, extraArgs?: string[], useWorktree?: boolean): Promise<void>;
   addCustomAgent(projectId: string, name: string, systemPrompt: string, model?: string, extraArgs?: string[], useWorktree?: boolean): Promise<void>;
   removeAgent(agentId: string): Promise<void>;
+  archiveAgent(agentId: string): Promise<void>;
+  restoreAgent(agentId: string): Promise<void>;
   submitComposer(text: string): void;
   assignTask(agentId: string, text: string): void;
   dequeueComposer(key: string, index: number): void;
@@ -69,6 +71,34 @@ interface State {
   markReviewed(agentId: string): void;
   approve(agentId: string): Promise<{ sha: string; message: string }>;
   reject(agentId: string): void;
+}
+
+async function changeAgent(agentId: string, action: "archive" | "restore" | "delete"): Promise<void> {
+  const { projects, selectedProjectId, showToast } = useStore.getState();
+  const project = projects.find((p) => p.id === selectedProjectId);
+  const agent = [...(project?.agents ?? []), ...(project?.archivedAgents ?? [])].find((a) => a.id === agentId);
+  if (!project || !agent) return;
+  try {
+    if (action !== "restore") {
+      const { inWorkflow, unsavedWork } = await api.checkAgentRemoval(project.id, agentId);
+      const workflow = inWorkflow ? "\n\nThis project's workflow uses this agent. Team runs will stop working until you choose another agent in “workflows & artifacts”." : "";
+      if (action === "archive") {
+        if (workflow && !confirm(`Archive "${agent.name}"?${workflow}`)) return;
+      } else {
+        const work = unsavedWork ? "\n\nWARNING: its separate copy of the code has unsaved changes. They will be erased." : "";
+        if (!confirm(`Delete "${agent.name}" and its instructions? This cannot be undone. Its past messages stay in the chat.${workflow}${work}`)) return;
+      }
+    }
+    const p = action === "delete" ? await api.removeAgent(project.id, agentId) : await api.setAgentArchived(project.id, agentId, action === "archive");
+    if (p) useStore.setState((st) => ({
+      projects: st.projects.map((x) => (x.id === p.id ? p : x)),
+      selectedAgent: st.selectedAgent === agentId ? null : st.selectedAgent,
+      splitAgent: st.splitAgent === agentId ? null : st.splitAgent,
+    }));
+    showToast(`${{ archive: "Archived", restore: "Restored", delete: "Deleted" }[action]} · ${agent.name}`);
+  } catch (err) {
+    showToast((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, ""));
+  }
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -300,14 +330,15 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async removeAgent(agentId) {
-    const s = get();
-    if (!s.selectedProjectId) return;
-    const p = await api.removeAgent(s.selectedProjectId, agentId);
-    if (p) set((st) => ({
-      projects: st.projects.map((x) => (x.id === p.id ? p : x)),
-      selectedAgent: st.selectedAgent === agentId ? null : st.selectedAgent,
-      splitAgent: st.splitAgent === agentId ? null : st.splitAgent,
-    }));
+    await changeAgent(agentId, "delete");
+  },
+
+  async archiveAgent(agentId) {
+    await changeAgent(agentId, "archive");
+  },
+
+  async restoreAgent(agentId) {
+    await changeAgent(agentId, "restore");
   },
 
   submitComposer(text) {

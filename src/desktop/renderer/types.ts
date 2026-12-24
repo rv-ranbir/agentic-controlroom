@@ -24,6 +24,7 @@ export interface Project {
   backend: "codex" | "cursor" | "claude" | "openrouter" | "openai" | "anthropic" | "gemini" | "ollama";
   model?: string;
   agents: AgentRef[];
+  archivedAgents?: AgentRef[];
   repoUrl?: string;
   zone?: "Work" | "Personal" | "Side";
   lastOpenedAt?: number;
@@ -172,6 +173,8 @@ export interface DesktopApi {
   addAgent(projectId: string, roleId: string, model?: string, extraArgs?: string[], useWorktree?: boolean): Promise<Project | null>;
   addCustomAgent(projectId: string, name: string, systemPrompt: string, model?: string, extraArgs?: string[], useWorktree?: boolean): Promise<Project | null>;
   removeAgent(projectId: string, agentId: string): Promise<Project | null>;
+  setAgentArchived(projectId: string, agentId: string, archived: boolean): Promise<Project | null>;
+  checkAgentRemoval(projectId: string, agentId: string): Promise<{ inWorkflow: boolean; unsavedWork: boolean }>;
   getLog(id: string): Promise<Msg[]>;
   runTask(projectId: string, task: string): Promise<void>;
   sendToAgent(projectId: string, agentId: string, prompt: string): Promise<void>;

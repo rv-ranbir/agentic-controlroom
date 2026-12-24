@@ -31,7 +31,7 @@ export function AgentHeader({ onOpenReview, agentId, interactive = true }: { onO
   const rawMode = useStore((s) => s.rawMode);
   const messages = useStore((s) => s.messages);
   const modelSuggestion = useStore((s) => s.modelSuggestion);
-  const { togglePaused, markReviewed, toggleRawMode, showToast, showView, bumpAgentModel, dismissModelSuggestion } = useStore.getState();
+  const { togglePaused, markReviewed, toggleRawMode, showToast, showView, bumpAgentModel, dismissModelSuggestion, archiveAgent, removeAgent } = useStore.getState();
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [contextInspectorOpen, setContextInspectorOpen] = useState(false);
 
@@ -112,6 +112,8 @@ export function AgentHeader({ onOpenReview, agentId, interactive = true }: { onO
           <button className="pillBtn ghostBtn mono" onClick={() => showView("terminal")}>terminal ↗</button>
           <button className="pillBtn ghostBtn mono" onClick={() => setTaskModalOpen(true)}>+ task</button>
           <button className="pillBtn ghostBtn mono" onClick={() => setContextInspectorOpen(true)}>context</button>
+          <button className="pillBtn ghostBtn mono" title="Hide this agent; you can restore it later" onClick={() => void archiveAgent(selectedAgent)}>archive</button>
+          <button className="pillBtn ghostBtn mono" title="Delete this agent for good" onClick={() => void removeAgent(selectedAgent)}>delete</button>
           {bucket === "review" && (
             <button className="pillBtn fillBtn mono" onClick={() => { markReviewed(selectedAgent); showToast(`Marked reviewed · ${agent?.name}`); }}>
               mark-reviewed
