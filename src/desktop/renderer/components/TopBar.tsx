@@ -82,13 +82,6 @@ export function TopBar() {
               key={p.id}
               className="menuItem"
               onClick={() => { void selectProject(p); setOpen(false); }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                if (confirm(`Remove project "${p.name}" from Agentic Control Room? (files untouched)`)) {
-                  void removeProject(p.id);
-                  setOpen(false);
-                }
-              }}
             >
               <span className="statusDot" style={{ background: isRunning(runningKeys, p) ? "var(--live)" : "var(--rule)" }} />
               <span className="mName" title={p.path}>{p.name}</span>
@@ -102,6 +95,7 @@ export function TopBar() {
                   <option key={id} value={id}>{id}</option>
                 ))}
               </select>
+              <button type="button" className="chipRemove" title="Remove project" aria-label={`Remove ${p.name}`} onClick={(e) => { e.stopPropagation(); setOpen(false); void removeProject(p.id); }}>&times;</button>
             </div>
           ))}
           <div className="menuDivider" />
