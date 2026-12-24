@@ -9,3 +9,17 @@ export function campusTrafficClear(from:Point,to:Point,others:Point[],clearance=
   return campusSegmentClear(from,to,[{minX:p.x-half,maxX:p.x+half,minZ:p.z-half,maxZ:p.z+half}]);
  });
 }
+
+/** Seconds a walker may spend blocked before it squeezes past whoever is in the way. */
+export const CAMPUS_TRAFFIC_PATIENCE=3;
+/**
+ * Decide whether a walker may take its next step. Two agents meeting in a one-person
+ * passage can never route around each other, so blocked time accumulates (sidesteps do
+ * not reset it) and, once patience runs out, the walker passes until it is clear again.
+ * ponytail: brief visual overlap; back one agent out of the passage if that matters.
+ */
+export function campusTrafficMayStep(motion:{stuck:number},clear:boolean):boolean{
+ const passing=motion.stuck>=CAMPUS_TRAFFIC_PATIENCE;
+ if(clear&&passing)motion.stuck=0;
+ return clear||passing;
+}

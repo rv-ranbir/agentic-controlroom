@@ -1,3 +1,7 @@
+## Latest checkpoint — blocked traffic, 2026-12-25
+
+Real Electron runs with 12 agents (full-room meeting, meeting plus debate crossing, and a room swap mid-walk) showed that two agents meeting in a one-person passage could block each other permanently. A walker now waits and replans as before, but after 3 seconds of accumulated blocking it passes through whoever is in the way, then resumes normal spacing. This bounds blocked-traffic work; the cost is a brief visual overlap. Every scenario now ends with everyone in place, with no agent walking through furniture. Overflow stands: the research library has 3 usable seats for 12 participants. The chair approach still snaps about 1.1 units. Rendering stops once everyone has arrived. This supersedes the traffic items under NEXT below.
+
 ## Handoff — seating/traffic checkpoint, 2026-10-30
 
 Usage reached100%five-hour; no reset used. Save this checkpoint before further work. Existing12-agent wings remain paged copies of the same campus layout:30agents produce12/12/6. They are not physically connected buildings. Wing screenshots are in docs/images/wing-1.png through wing-3.png.

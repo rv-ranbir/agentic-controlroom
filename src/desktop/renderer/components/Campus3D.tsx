@@ -1,4 +1,4 @@
-import {campusTrafficClear} from '../../campus3dTraffic';
+import {campusTrafficClear,campusTrafficMayStep} from '../../campus3dTraffic';
 import {campusDelegates} from '../../campus3dDelegation';
 import type {SubagentRecord} from '../../subagentPresence';
 import {campusRoute,campusSegmentClear,type Obstacle,type Point} from '../../campus3dNavigation';
@@ -72,7 +72,7 @@ export function Campus3D(props:CampusSceneProps & {onFallback:()=>void;subagents
     for(const room of CAMPUS_ROOMS){const title=label(room.label);title.position.set(room.x,3.7,room.z-2.8);title.userData.room=room.kind;scene.add(title);}
     const people=new THREE.Group();scene.add(people);const gallery=new THREE.Group();scene.add(gallery);
     const render=()=>{renderer.domElement.dataset.seated=String(people.children.filter(person=>person.userData.seated).length);if(!document.hidden)renderer.render(scene,camera);};
-    const walking=new Map<THREE.Group,{path:Point[];step:number;phase:number;wait:number}>();
+    const walking=new Map<THREE.Group,{path:Point[];step:number;phase:number;wait:number;stuck:number}>();
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');let frame=0,lastTime=0,disposed=false;
     const settle=(person:THREE.Group)=>{const seat=person.userData.seat as Seat|undefined;if(seat){person.position.set(seat.x,-.14,seat.z);person.rotation.y=seat.rotation;setCampusSeated(person,true);person.userData.seated=true;}};
     const resetPose=(person:THREE.Group)=>{for(const name of ['leg-left','leg-right','arm-left','arm-right']){const limb=person.getObjectByName(name);if(limb)limb.rotation.x=0;}};
@@ -87,15 +87,15 @@ export function Campus3D(props:CampusSceneProps & {onFallback:()=>void;subagents
         let distance=dt*3.4;
         while(distance>0&&motion.step<motion.path.length){const target=motion.path[motion.step],dx=target.x-person.position.x,dz=target.z-person.position.z,length=Math.hypot(dx,dz);person.rotation.y=Math.atan2(dx,dz);
           const step=Math.min(length,distance),candidate={x:person.position.x+(length?dx/length*step:0),z:person.position.z+(length?dz/length*step:0)};
-          if(!campusTrafficClear({x:person.position.x,z:person.position.z},candidate,others)){blocked=true;break;}
+          if(!campusTrafficMayStep(motion,campusTrafficClear({x:person.position.x,z:person.position.z},candidate,others))){blocked=true;break;}
           if(length<=distance){person.position.set(target.x,.27,target.z);distance-=length;motion.step++;}else{person.position.x+=dx/length*distance;person.position.z+=dz/length*distance;distance=0;}}
-        if(blocked){waiting++;resetPose(person);motion.wait+=dt;if(motion.wait>=1){motion.wait=0;const occupied=others.map(p=>({minX:p.x-.4,maxX:p.x+.4,minZ:p.z-.4,maxZ:p.z+.4}));const route=campusRoute({x:person.position.x,z:person.position.z},motion.path.at(-1)!,[...obstacles,...occupied]);if(route){motion.path=route;motion.step=1;}}return;}
+        if(blocked){waiting++;resetPose(person);motion.wait+=dt;motion.stuck+=dt;if(motion.wait>=1){motion.wait=0;const occupied=others.map(p=>({minX:p.x-.4,maxX:p.x+.4,minZ:p.z-.4,maxZ:p.z+.4}));const route=campusRoute({x:person.position.x,z:person.position.z},motion.path.at(-1)!,[...obstacles,...occupied]);if(route){motion.path=route;motion.step=1;}}return;}
         motion.wait=0;motion.phase+=dt*10;const gait=Math.sin(motion.phase)*.38;
         for(const [name,angle] of [['leg-left',gait],['leg-right',-gait],['arm-left',-gait*.65],['arm-right',gait*.65]] as const){const limb=person.getObjectByName(name);if(limb)limb.rotation.x=angle;}
         if(motion.step>=motion.path.length){resetPose(person);settle(person);walking.delete(person);setMoving(walking.size);}
       });setTrafficWaiting(waiting);render();if(walking.size)frame=requestAnimationFrame(tick);else lastTime=0;
     };
-    const walk=(person:THREE.Group,path:Point[])=>{if(path.length<2)return;walking.set(person,{path,step:1,phase:0,wait:0});setMoving(walking.size);if(document.hidden||reduced.matches){snapWalks();return;}if(!frame)frame=requestAnimationFrame(tick);};
+    const walk=(person:THREE.Group,path:Point[])=>{if(path.length<2)return;walking.set(person,{path,step:1,phase:0,wait:0,stuck:0});setMoving(walking.size);if(document.hidden||reduced.matches){snapWalks();return;}if(!frame)frame=requestAnimationFrame(tick);};
     const onVisibility=()=>{if(document.hidden)snapWalks();else render();};
     const onMotion=()=>{if(reduced.matches)snapWalks();};reduced.addEventListener('change',onMotion);
     const reset=()=>{camera.position.set(18.5,21.5,25);controls.target.set(0,0,0);controls.update();render();};
