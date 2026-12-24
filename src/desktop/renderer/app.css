@@ -47,7 +47,9 @@
 #stream { flex: 1; overflow-y: auto; padding: 14px 18px; min-height: 0; }
 .streamEmpty { color: var(--ink-50); font-style: italic; font-size: 13px; }
 #composerWrap { padding: 10px 16px 12px; border-top: 1px solid var(--rule); }
-.composerRow { display: flex; gap: 8px; }
+.composerRow { display: flex; gap: 8px; align-items: flex-end; }
+textarea.composerInput { resize: none; line-height: 1.5; }
+.chipRemove { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font: inherit; }
 .queueRow { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; font-size: 11px; }
 .suggestRow { display: flex; flex-direction: column; border: 1px solid var(--rule); border-radius: 8px; margin-bottom: 6px; overflow: hidden; }
 .suggestOpt { padding: 6px 10px; font-size: 12px; cursor: pointer; }

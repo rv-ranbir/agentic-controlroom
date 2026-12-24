@@ -1,3 +1,4 @@
+import { withFiles } from "../lib/shareFiles";
 import { TopBar } from "./TopBar";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useStore } from "../store";
@@ -63,10 +64,17 @@ export function TaskBoard() {
     refresh();
   };
 
-  const send = (t: TaskItem) => {
+  const send = async (t: TaskItem) => {
     if (!t.assigneeAgentId) { showToast("Pick an assignee first"); return; }
     const agent = project.agents.find((a) => a.id === t.assigneeAgentId);
-    assignTask(t.assigneeAgentId, `[Task] ${t.title}${t.description ? `\n\n${t.description}` : ""}`);
+    let message: string;
+    try {
+      message = await withFiles(project.id, t.assigneeAgentId, `[Task] ${t.title}${t.description ? `\n\n${t.description}` : ""}`, t.attachments ?? []);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    assignTask(t.assigneeAgentId, message);
     void api.updateTask(project.id, t.id, { status: "in_progress" });
     showToast(`Sent "${t.title}" to ${agent?.name ?? "agent"}`);
     refresh();
@@ -133,7 +141,7 @@ export function TaskBoard() {
                         </button>
                       ))}
                       {t.assigneeAgentId && (
-                        <button className="pillBtn fillBtn mono" style={{ fontSize: 10 }} onClick={() => send(t)}>send</button>
+                        <button className="pillBtn fillBtn mono" style={{ fontSize: 10 }} onClick={() => void send(t)}>send</button>
                       )}
                     </div>
                     <div className="mono stickyMeta" style={{ fontSize: 9.5, marginTop: 6 }}>{t.createdBy}</div>

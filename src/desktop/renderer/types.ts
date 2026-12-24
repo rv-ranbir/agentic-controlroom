@@ -199,6 +199,8 @@ export interface DesktopApi {
   listTasks(projectId: string): Promise<TaskItem[]>;
   createTask(projectId: string, title: string, description: string, assigneeAgentId: string | undefined, createdBy: TaskItem["createdBy"], attachments?: string[], sourcePlanningMessageId?: string): Promise<TaskItem>;
   pickAttachment(): Promise<string | null>;
+  saveAttachment(projectId: string, name: string, bytes: Uint8Array): Promise<string>;
+  shareAttachments(projectId: string, agentId: string | undefined, paths: string[]): Promise<string>;
   openAttachment(path: string): Promise<void>;
   updateTask(projectId: string, id: string, patch: Partial<TaskItem>): Promise<TaskItem>;
   removeTask(projectId: string, id: string): Promise<void>;

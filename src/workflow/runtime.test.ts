@@ -358,3 +358,12 @@ test('token saving compacts workflow context without changing task or stored evi
   assert.deepEqual(context.list().find(a=>a.key==='data')?.data,rows);
  }
 });
+
+test('a long earlier result never hides the newest one, and the task is not repeated', async () => {
+  const root = tmp('wf-newest-'); const prompts: string[] = []; const task = 'UNIQUE-TASK ' + 'detail '.repeat(1500);
+  await executeWorkflow({ directory: root, definition: { id: 'wf', name: 'WF', steps: [{ id: 'draft', agentId: 'dev' }, { id: 'check', agentId: 'qa' }, { id: 'fix', agentId: 'dev' }] }, agents: [dev, qa],
+    backendFor: backendFor([], (_role, prompt) => { prompts.push(prompt); return ['OLD-DRAFT ' + 'x'.repeat(20000), 'NEWEST-FINDING', 'fixed'][prompts.length - 1]; }), log: log(root), input: task });
+  assert.match(prompts[2], /YOUR STEP: fix \(3 of 3\)/);
+  assert.match(prompts[2], /OLD-DRAFT[^]*\[cut: too long\][^]*NEWEST-FINDING/);
+  assert.equal(prompts[2].split('UNIQUE-TASK').length, 2);
+});

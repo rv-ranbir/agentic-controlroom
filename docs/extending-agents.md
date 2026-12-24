@@ -58,3 +58,10 @@ OpenRouter-backed agent today. Skills-as-bash needs a CLI with its own Bash tool
 that already speaks MCP. Neither exists for the HTTP path. Adding pluggable tools to OpenRouter-backed agents
 would mean wiring function-calling manually against OpenRouter's API — separate, unscoped work, not covered by
 either mechanism above.
+
+## Sharing files with an agent
+
+Attach, drop or paste files in the room's message box, or attach them to a task or planning post. Files from
+outside the agent's working folder are copied to `.agentic-controlroom/inbox/`, and the message lists the paths
+to open. Agents on text-only providers (OpenRouter, OpenAI, Anthropic, Gemini, Ollama) receive the text itself,
+up to 12,000 characters per file; other file types are refused with an error. The size limit is 25 MB per file.

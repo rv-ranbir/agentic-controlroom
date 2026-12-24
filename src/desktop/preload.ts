@@ -79,6 +79,8 @@ contextBridge.exposeInMainWorld("api", {
   createTask: (projectId: string, title: string, description: string, assigneeAgentId: string | undefined, createdBy: string, attachments?: string[], sourcePlanningMessageId?: string) =>
     ipcRenderer.invoke("tasks:create", { projectId, title, description, assigneeAgentId, createdBy, attachments, sourcePlanningMessageId }),
   pickAttachment: () => ipcRenderer.invoke("attachments:pick"),
+  saveAttachment: (projectId: string, name: string, bytes: Uint8Array) => ipcRenderer.invoke("attachments:save", { projectId, name, bytes }),
+  shareAttachments: (projectId: string, agentId: string | undefined, paths: string[]) => ipcRenderer.invoke("attachments:share", { projectId, agentId, paths }),
   openAttachment: (path: string) => ipcRenderer.invoke("attachments:open", path),
   updateTask: (projectId: string, id: string, patch: Record<string, unknown>) => ipcRenderer.invoke("tasks:update", { projectId, id, patch }),
   removeTask: (projectId: string, id: string) => ipcRenderer.invoke("tasks:remove", { projectId, id }),
