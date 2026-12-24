@@ -1,6 +1,21 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("api", {
+  getAgentContexts:(projectId:string,agentId:string)=>ipcRenderer.invoke('context:list',projectId,agentId),
+  getContextSource:(projectId:string,agentId:string,id:string,checkpointId:string)=>ipcRenderer.invoke('context:source',projectId,agentId,id,checkpointId),
+  compactAgentContext:(projectId:string,agentId:string,id:string)=>ipcRenderer.invoke('context:compact',projectId,agentId,id),
+  reconcileAgentContext:(projectId:string,agentId:string,id:string)=>ipcRenderer.invoke('context:reconcile',projectId,agentId,id),
+  saveProjectUsage: (projectId:string,format:'json'|'csv',filter?:unknown) => ipcRenderer.invoke('harness:saveExport',projectId,format,filter),
+  getProjectUsage: (projectId: string, filter?: unknown) => ipcRenderer.invoke('harness:usage',projectId,filter),
+  exportProjectUsage: (projectId:string,format:'json'|'csv',filter?:unknown) => ipcRenderer.invoke('harness:export',projectId,format,filter),
+  getExecutionState: (projectId: string) => ipcRenderer.invoke("harness:state", projectId),
+  saveExecutionPolicy: (projectId: string, policy: unknown) => ipcRenderer.invoke("harness:policy", projectId, policy),
+  cancelExecutionRun: (projectId: string, runId: string) => ipcRenderer.invoke("harness:cancel", projectId, runId),
+  getProjectDashboard: (id:string) => ipcRenderer.invoke('projects:dashboard',id),
+  openProjectDashboard: (id:string) => ipcRenderer.invoke('projects:openDashboard',id),
+  getCapabilities: (projectId:string,agentId:string)=>ipcRenderer.invoke('capabilities:get',projectId,agentId),
+  getArtifactThumbnail: (projectId:string,id:string)=>ipcRenderer.invoke('artifacts:thumbnail',projectId,id),
+  getArtifactPreview: (projectId:string,id:string)=>ipcRenderer.invoke('artifacts:preview',projectId,id),
   listRoles: () => ipcRenderer.invoke("roles:list"),
   listProjects: () => ipcRenderer.invoke("projects:list"),
   addProject: () => ipcRenderer.invoke("projects:add"),
@@ -23,6 +38,14 @@ contextBridge.exposeInMainWorld("api", {
     ipcRenderer.invoke("agent:send", { projectId, agentId, prompt }),
   pauseAgent: (projectId: string, agentId: string) => ipcRenderer.invoke("agent:pause", { projectId, agentId }),
   getRunning: () => ipcRenderer.invoke("room:running"),
+  getOfficeSubagents: () => ipcRenderer.invoke('office:subagents:get'),
+  onOfficeSubagents: (cb:(records:unknown[])=>void) => {const handler=(_event:unknown,records:unknown[])=>cb(records);ipcRenderer.on('office:subagents',handler);return()=>ipcRenderer.removeListener('office:subagents',handler);},
+  getOfficePresence: () => ipcRenderer.invoke("office:presence:get"),
+  onOfficePresence: (cb: (sessions: unknown[]) => void) => {
+    const handler = (_evt: unknown, payload: unknown[]) => cb(payload);
+    ipcRenderer.on("office:presence", handler);
+    return () => ipcRenderer.removeListener("office:presence", handler);
+  },
   gitBranch: (path: string) => ipcRenderer.invoke("git:branch", path),
   getDiff: (path: string) => ipcRenderer.invoke("room:diff", path),
   getProjectStats: () => ipcRenderer.invoke("projects:stats"),
@@ -39,6 +62,7 @@ contextBridge.exposeInMainWorld("api", {
   addTeam: (name: string, members: { source: "role" | "library"; refId: string }[]) => ipcRenderer.invoke("teams:add", { name, members }),
   removeTeam: (id: string) => ipcRenderer.invoke("teams:remove", id),
   getAdminConfig: () => ipcRenderer.invoke("admin:get"),
+  setTokenSaving: (enabled: boolean) => ipcRenderer.invoke("admin:setTokenSaving", enabled),
   setGlobalAllowlist: (list: string[]) => ipcRenderer.invoke("admin:setGlobalAllowlist", list),
   setCategoryAllowlist: (categoryId: string, list: string[]) => ipcRenderer.invoke("admin:setCategoryAllowlist", { categoryId, list }),
   addCategory: (label: string) => ipcRenderer.invoke("admin:addCategory", label),
@@ -95,7 +119,7 @@ contextBridge.exposeInMainWorld("api", {
   removeSecret: (projectId: string, key: string) => ipcRenderer.invoke("secrets:remove", { projectId, key }),
   setAgentModel: (projectId: string, agentId: string, model: string) => ipcRenderer.invoke("agents:setModel", { projectId, agentId, model }),
   listAccounts: () => ipcRenderer.invoke("accounts:list"),
-  addAccount: (provider: "claude" | "cursor" | "openrouter", name: string, env: Record<string, string>) => ipcRenderer.invoke("accounts:add", { provider, name, env }),
+  addAccount: (provider: "codex" | "claude" | "cursor" | "openrouter" | "openai" | "anthropic" | "gemini" | "ollama", name: string, env: Record<string, string>) => ipcRenderer.invoke("accounts:add", { provider, name, env }),
   removeAccount: (id: string) => ipcRenderer.invoke("accounts:remove", { id }),
   setActiveAccount: (projectId: string, accountId?: string) => ipcRenderer.invoke("accounts:setActive", { projectId, accountId }),
   onQuotaEvent: (cb: (e: { projectId: string; agentId: string }) => void) => {
@@ -119,4 +143,12 @@ contextBridge.exposeInMainWorld("api", {
     ipcRenderer.on("pty:exit", handler);
     return () => ipcRenderer.removeListener("pty:exit", handler);
   },
+  getWorkflow: (id: string) => ipcRenderer.invoke("workflow:get", id),
+  saveWorkflow: (id: string, definition: unknown) => ipcRenderer.invoke("workflow:save", id, definition),
+  startWorkflow: (id: string, input: string, fixture?: boolean) => ipcRenderer.invoke("workflow:start", id, input, fixture),
+  cancelWorkflow: (id: string) => ipcRenderer.invoke("workflow:cancel", id),
+  listWorkflowRuns: (id: string) => ipcRenderer.invoke("workflow:runs", id),
+  listArtifacts: (id: string) => ipcRenderer.invoke("artifacts:list", id),
+  openArtifact: (id: string, artifactId: string, mode: string) => ipcRenderer.invoke("artifacts:open", id, artifactId, mode),
+  updateAgentRuntime: (id: string, agentId: string, config: unknown) => ipcRenderer.invoke("agent:runtime", { projectId: id, agentId, config }),
 });

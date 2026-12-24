@@ -1,9 +1,11 @@
+import { collapseVisualMessages } from "../../visualMessages";
 import { create } from "zustand";
 import type { AgentRef, Project, Msg, RoomEvent, DiffResult } from "./types";
 import { bucketOf, deriveAgentStates } from "./lib/agents";
 import { pushTick, clearTicks } from "./lib/rail";
+import { APP_THEME_PRESET_KEY, PROJECT_THEME_PRESETS_KEY, applyThemePreset, effectiveThemePreset, isThemePreset, readProjectThemePresets, readThemePreset, type ProjectThemePresets, type ThemePreset } from "./lib/themes";
 
-export type View = "launcher" | "room" | "review" | "terminal" | "env" | "ide" | "planning" | "board" | "chat" | "meeting" | "admin" | "floor" | "debate";
+export type View = "launcher" | "room" | "review" | "terminal" | "env" | "ide" | "planning" | "board" | "chat" | "meeting" | "admin" | "floor" | "debate" | "workflows";
 
 interface State {
   roles: AgentRef[];
@@ -15,6 +17,8 @@ interface State {
   branch: string;
   view: View;
   theme: "dark" | "light";
+  appThemePreset: ThemePreset;
+  projectThemePresets: ProjectThemePresets;
   toast: string;
   rawMode: boolean;
   repoCloning: boolean;
@@ -24,6 +28,8 @@ interface State {
   localForceActive: Record<string, true>;
   localPaused: Record<string, true>;
   runningKeys: Record<string, true>;
+  /** Which agents are in the current meeting/debate, if any — lets the office floor place them in the right room while busy (M11). */
+  activeRoomRoster: { kind: "meeting" | "debate"; agentIds: string[] } | null;
   activityLog: Record<string, { ts: string; agentId: string; kind: "tool"; text: string; raw?: string }[]>;
   diff: DiffResult | null;
   diffLoading: boolean;
@@ -36,7 +42,10 @@ interface State {
   fetchDiff(): Promise<void>;
   fetchProjectStats(): Promise<void>;
   showView(v: View): void;
+  setActiveRoomRoster(roster: { kind: "meeting" | "debate"; agentIds: string[] } | null): void;
   toggleTheme(): void;
+  setAppThemePreset(preset: ThemePreset): void;
+  setProjectThemePreset(projectId: string, preset: ThemePreset | undefined): void;
   showToast(text: string): void;
   refreshProjects(): Promise<void>;
   selectProject(p: Project): Promise<void>;
@@ -68,6 +77,10 @@ function composerKey(projectId: string, agentId: string | null): string {
   return `${projectId}:${agentId ?? ""}`;
 }
 
+function applyPresetForView(view: View, appPreset: ThemePreset, selectedProjectId: string | null, projectThemePresets: ProjectThemePresets): void {
+  applyThemePreset(view === "launcher" || view === "admin" ? appPreset : effectiveThemePreset(appPreset, selectedProjectId, projectThemePresets));
+}
+
 // Pop and send the next queued message for a target once it's gone idle —
 // each send re-busies the target, so the following agentState/running event
 // drives the next pop (one at a time, never a burst).
@@ -80,8 +93,9 @@ function trySendQueued(projectId: string, agentId: string | null): void {
   const composerQueue = { ...s.composerQueue };
   if (rest.length) composerQueue[key] = rest; else delete composerQueue[key];
   useStore.setState({ composerQueue });
-  if (agentId) void api.sendToAgent(projectId, agentId, next);
-  else void api.runTask(projectId, next);
+  const target = useStore.getState();
+  if (agentId) void api.sendToAgent(projectId, agentId, next).catch((err) => target.showToast(err instanceof Error ? err.message : String(err)));
+  else void api.runTask(projectId, next).catch((err) => target.showToast(err instanceof Error ? err.message : String(err)));
 }
 
 export const useStore = create<State>((set, get) => ({
@@ -93,7 +107,9 @@ export const useStore = create<State>((set, get) => ({
   messages: [],
   branch: "",
   view: "launcher",
-  theme: (localStorage.getItem("agentic-controlroom-theme") as "dark" | "light") ?? "dark",
+  theme: localStorage.getItem("agentic-controlroom-theme") === "light" ? "light" : "dark",
+  appThemePreset: readThemePreset(localStorage.getItem(APP_THEME_PRESET_KEY)),
+  projectThemePresets: readProjectThemePresets(localStorage.getItem(PROJECT_THEME_PRESETS_KEY)),
   toast: "",
   rawMode: false,
   repoCloning: false,
@@ -103,6 +119,7 @@ export const useStore = create<State>((set, get) => ({
   localForceActive: {},
   localPaused: {},
   runningKeys: {},
+  activeRoomRoster: null,
   activityLog: {},
   diff: null,
   diffLoading: false,
@@ -135,6 +152,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async init() {
+    applyPresetForView("launcher", get().appThemePreset, null, get().projectThemePresets);
     if (get().theme === "light") document.documentElement.setAttribute("data-theme", "light");
     const [roles, projects, running] = await Promise.all([api.listRoles(), api.listProjects(), api.getRunning()]);
     const runningKeys: Record<string, true> = {};
@@ -142,7 +160,13 @@ export const useStore = create<State>((set, get) => ({
     set({ roles, projects, runningKeys, view: "launcher" });
   },
 
-  showView(v) { set({ view: v }); },
+  showView(v) {
+    set({ view: v });
+    const state = get();
+    applyPresetForView(v, state.appThemePreset, state.selectedProjectId, state.projectThemePresets);
+  },
+
+  setActiveRoomRoster(roster) { set({ activeRoomRoster: roster }); },
 
   toggleTheme() {
     const next = get().theme === "dark" ? "light" : "dark";
@@ -150,6 +174,24 @@ export const useStore = create<State>((set, get) => ({
     else document.documentElement.removeAttribute("data-theme");
     localStorage.setItem("agentic-controlroom-theme", next);
     set({ theme: next });
+  },
+
+  setAppThemePreset(preset) {
+    if (!isThemePreset(preset)) return;
+    localStorage.setItem(APP_THEME_PRESET_KEY, preset);
+    set({ appThemePreset: preset });
+    const state = get();
+    applyPresetForView(state.view, preset, state.selectedProjectId, state.projectThemePresets);
+  },
+
+  setProjectThemePreset(projectId, preset) {
+    if (preset !== undefined && !isThemePreset(preset)) return;
+    const projectThemePresets = { ...get().projectThemePresets };
+    if (preset) projectThemePresets[projectId] = preset; else delete projectThemePresets[projectId];
+    localStorage.setItem(PROJECT_THEME_PRESETS_KEY, JSON.stringify(projectThemePresets));
+    set({ projectThemePresets });
+    const state = get();
+    applyPresetForView(state.view, state.appThemePreset, state.selectedProjectId, projectThemePresets);
   },
 
   showToast(text) {
@@ -165,7 +207,7 @@ export const useStore = create<State>((set, get) => ({
 
   async selectProject(p) {
     clearTicks();
-    const messages = await api.getLog(p.id);
+    const messages = collapseVisualMessages(await api.getLog(p.id));
     const agentStates = deriveAgentStates(messages, p.agents.map((a) => a.id));
     set({
       selectedProjectId: p.id, selectedAgent: null, splitAgent: null, messages, branch: "",
@@ -173,6 +215,7 @@ export const useStore = create<State>((set, get) => ({
       needsInputCounts: {}, modelSuggestion: {},
       diff: null,
     });
+    applyPresetForView(get().view, get().appThemePreset, get().selectedProjectId, get().projectThemePresets);
     void api.gitBranch(p.path).then((b) => set({ branch: b }));
     const lastOpenedAt = Date.now();
     void api.updateProject({ id: p.id, lastOpenedAt });
@@ -271,8 +314,8 @@ export const useStore = create<State>((set, get) => ({
       set((st) => ({ composerQueue: { ...st.composerQueue, [key]: [...(st.composerQueue[key] ?? []), text] } }));
       return;
     }
-    if (agentId) void api.sendToAgent(projectId, agentId, text);
-    else void api.runTask(projectId, text);
+    if (agentId) void api.sendToAgent(projectId, agentId, text).catch((err) => get().showToast(err instanceof Error ? err.message : String(err)));
+    else void api.runTask(projectId, text).catch((err) => get().showToast(err instanceof Error ? err.message : String(err)));
   },
 
   // like submitComposer, but for an arbitrary agentId (the Task Board assigns
@@ -362,11 +405,16 @@ export const useStore = create<State>((set, get) => ({
 // ── wire the main-process event stream into the store ────────────
 api.onEvent((e: RoomEvent) => {
   const s = useStore.getState();
+  if (e.kind === "message") window.dispatchEvent(new CustomEvent("artifactRevision", {detail:e}));
   if (e.kind === "running") {
     const runningKeys = { ...s.runningKeys };
     if (e.running) runningKeys[e.projectId] = true; else delete runningKeys[e.projectId];
     useStore.setState({ runningKeys });
-    if (!e.running) trySendQueued(e.projectId, null);
+    if (!e.running) {
+      trySendQueued(e.projectId, null);
+      // a meeting/debate roster only means anything while its run is in flight
+      useStore.setState({ activeRoomRoster: null });
+    }
     void s.refreshProjects();
     return;
   }
@@ -377,7 +425,7 @@ api.onEvent((e: RoomEvent) => {
   switch (e.kind) {
     case "message": {
       const m = e as unknown as Msg;
-      useStore.setState({ messages: [...useStore.getState().messages, m] });
+      useStore.setState({ messages: collapseVisualMessages([...useStore.getState().messages, m]) });
       break;
     }
     case "status":

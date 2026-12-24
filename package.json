@@ -77,6 +77,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.186.0",
     "@types/vscode": "^1.85.0",
     "@vitejs/plugin-react": "^4.3.0",
     "@vscode/vsce": "^3.0.0",
@@ -87,6 +88,7 @@
     "vite": "^6.0.0"
   },
   "dependencies": {
+    "@toon-format/toon": "4.1.1",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "better-sqlite3": "^13.0.3",
@@ -98,6 +100,41 @@
     "react-markdown": "^10.1.0",
     "rehype-highlight": "^7.0.2",
     "remark-gfm": "^4.0.1",
+    "three": "^0.186.1",
     "zustand": "^5.0.0"
+  },
+  "exports": {
+    "./graph": {
+      "types": "./dist/orchestrator/graph.d.ts",
+      "import": "./dist/orchestrator/graph.js"
+    },
+    "./backend": {
+      "types": "./dist/backend/agentBackend.d.ts",
+      "import": "./dist/backend/agentBackend.js"
+    },
+    "./http-backend": {
+      "types": "./dist/backend/httpBackend.d.ts",
+      "import": "./dist/backend/httpBackend.js"
+    },
+    "./chat-log": {
+      "types": "./dist/chatroom/log.d.ts",
+      "import": "./dist/chatroom/log.js"
+    },
+    "./context": {
+      "types": "./dist/workflow/context.d.ts",
+      "import": "./dist/workflow/context.js"
+    },
+    "./workflow": {
+      "types": "./dist/workflow/runtime.d.ts",
+      "import": "./dist/workflow/runtime.js"
+    },
+    "./artifacts": {
+      "types": "./dist/workflow/artifacts.d.ts",
+      "import": "./dist/workflow/artifacts.js"
+    },
+    "./project-integration": {
+      "types": "./dist/workflow/projectIntegration.d.ts",
+      "import": "./dist/workflow/projectIntegration.js"
+    }
   }
 }
