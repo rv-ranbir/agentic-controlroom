@@ -44,6 +44,7 @@ function LnItem({ p, withBadge, withZone }: { p: Project; withBadge?: boolean; w
           {stats?.lastActivityAt ? ` · ${elapsedLabel(stats.lastActivityAt)} ago` : ""}
         </span>
       )}
+      <button type="button" className="pillBtn ghostBtn mono" aria-label={`Remove ${p.name}`} onClick={(e) => { e.stopPropagation(); void useStore.getState().removeProject(p.id); }}>remove</button>
     </div>
   );
 }

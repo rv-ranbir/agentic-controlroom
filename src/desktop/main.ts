@@ -327,6 +327,14 @@ function loadProjects(): Project[] {
   }
 }
 
+// Removed projects keep their record, so adding the folder again restores the team and
+// the project id that the folder's saved history is tied to. Kept in the app's own data:
+// a file inside the project could let a downloaded repo define agents.
+const removedProjectsFile = () => join(app.getPath("userData"), "removed-projects.json");
+function loadRemovedProjects(): Project[] {
+  return existsSync(removedProjectsFile()) ? JSON.parse(readFileSync(removedProjectsFile(), "utf8")) : [];
+}
+
 function saveProjects(projects: Project[]): void {
   writeFileSync(projectsFile(), JSON.stringify(projects, null, 2));
 }
@@ -1529,7 +1537,8 @@ app.whenReady().then(() => {
     const projects = loadProjects();
     const existing = projects.find((p) => p.path === path);
     if (existing) return existing;
-    const project: Project = {
+    const removed = loadRemovedProjects().find((p) => p.path === path);
+    const project: Project = removed ?? {
       id: randomUUID(),
       name: basename(path),
       path,
@@ -1595,7 +1604,17 @@ app.whenReady().then(() => {
   });
 
   registerHandler("projects:remove", (_e, id: string) => {
+    const project = loadProjects().find((p) => p.id === id);
+    if (!project) return;
+    const mine = (key: string) => key === id || key.startsWith(`${id}:`);
+    // Look the harness up instead of opening it: the project folder may no longer exist.
+    const harness = [...projectHarnesses].find(([, h]) => h.projectId === id);
+    if ([...running, ...ptySessions.keys(), ...tunnelProcs.keys()].some(mine) || harness?.[1].state().active.length) {
+      throw new Error(`"${project.name}" is still running. Stop its agents, terminals and tunnel first.`);
+    }
+    writeFileSync(removedProjectsFile(), JSON.stringify([...loadRemovedProjects().filter((p) => p.path !== project.path), project], null, 2));
     saveProjects(loadProjects().filter((p) => p.id !== id));
+    if (harness) projectHarnesses.delete(harness[0]);
   });
 
   registerHandler(

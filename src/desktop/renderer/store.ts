@@ -258,8 +258,16 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async removeProject(id) {
-    if (get().selectedProjectId === id) set({ selectedProjectId: null, selectedAgent: null });
-    await api.removeProject(id);
+    const p = get().projects.find((x) => x.id === id);
+    if (!p) return;
+    if (!confirm(`Remove "${p.name}" from Agentic Control Room?\n\nThe project folder and its files stay on your computer. Add the folder again to bring back the project and its team.`)) return;
+    try {
+      await api.removeProject(id);
+    } catch (err) {
+      get().showToast((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, ""));
+      return;
+    }
+    if (get().selectedProjectId === id) set({ selectedProjectId: null, selectedAgent: null, splitAgent: null, view: "launcher" });
     await get().refreshProjects();
   },
 
