@@ -300,6 +300,37 @@ export function createCampusWorld(): THREE.Group {
   return ownResources(root);
 }
 
+type Footprint = { minX: number; maxX: number; minZ: number; maxZ: number };
+export type CampusLayout = {
+  obstacles: Footprint[];
+  seats: Array<{ x: number; z: number; rotation: number; room: CampusRoomKind; footprint: Footprint[] }>;
+};
+
+/** Read walking obstacles and chairs from the built world, so navigation always matches what is drawn. */
+export function campusLayout(world: THREE.Object3D): CampusLayout {
+  world.updateMatrixWorld(true);
+  const layout: CampusLayout = { obstacles: [], seats: [] };
+  const visit = (node: THREE.Object3D, room?: CampusRoomKind, seat?: CampusLayout['seats'][number]): void => {
+    room = node.userData.room ?? room;
+    if (node.name === 'sage chair' && room) {
+      const position = node.getWorldPosition(new THREE.Vector3());
+      seat = { x: position.x, z: position.z, rotation: node.rotation.y, room, footprint: [] };
+      layout.seats.push(seat);
+    }
+    if ((node as THREE.Mesh).isMesh) {
+      const bounds = new THREE.Box3().setFromObject(node);
+      if (bounds.max.y > 0.4 && bounds.min.y < 1.7) {
+        const footprint = { minX: bounds.min.x, maxX: bounds.max.x, minZ: bounds.min.z, maxZ: bounds.max.z };
+        layout.obstacles.push(footprint);
+        seat?.footprint.push(footprint);
+      }
+    }
+    for (const child of node.children) visit(child, room, seat);
+  };
+  visit(world);
+  return layout;
+}
+
 export function createCampusPerson(index: number): THREE.Group {
   const person = new THREE.Group();
   person.name = `campus-person-${index}`;
@@ -350,14 +381,15 @@ export function createCampusPerson(index: number): THREE.Group {
   return ownResources(person);
 }
 
-export function setCampusSeated(person: THREE.Group, seated: boolean): void {
+/** Pose the limbs between standing (0) and seated (1). */
+export function setCampusSeated(person: THREE.Group, amount: number): void {
   for (const side of ['left', 'right'] as const) {
     const leg = person.getObjectByName(`leg-${side}`);
     const knee = person.getObjectByName(`knee-${side}`);
     const arm = person.getObjectByName(`arm-${side}`);
-    if (leg) leg.rotation.x = seated ? -Math.PI / 2 : 0;
-    if (knee) knee.rotation.x = seated ? Math.PI / 2 : 0;
-    if (arm) arm.rotation.x = seated ? -0.22 : 0;
+    if (leg) leg.rotation.x = -Math.PI / 2 * amount;
+    if (knee) knee.rotation.x = Math.PI / 2 * amount;
+    if (arm) arm.rotation.x = -0.22 * amount;
   }
 }
 

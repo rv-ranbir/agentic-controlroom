@@ -1,3 +1,18 @@
+## Handoff: crowd traffic and seating, 2026-12-24
+
+Finishes the NEXT list from the 2026-10-30 checkpoint below.
+
+- **Head-on traffic.** Blocked agents replan around each other at staggered intervals. In an aisle too narrow to pass, one steps back into open floor, waits there, then continues.
+- **Blocked agents.** Each walk has a total waiting budget of 10 seconds (`CAMPUS_PATIENCE`). After that the agent parks where it is, the status line reads "Stopped, path blocked: <names>", and the animation loop stops once nobody else is moving. A parked agent tries again only when another walker arrives or the people or rooms change. Status and selection changes no longer rebuild a walk or reset its waiting time.
+- **Seat overflow.** `campus3dSeating.ts` assigns chairs first, then standing points. A place is used only if everyone already placed could still reach theirs with the whole crowd settled, so overflow no longer seals a room entrance. Agents keep their chair while they stay in the room.
+- **Sitting and standing.** The snap is gone. Agents move between the approach point and the chair while the pose blends. Approaches that would cross other furniture or the chair back are rejected; all 16 chairs have a valid one. Neighbours whose chairs share an approach stand up one at a time.
+- **Shared layout.** `campusLayout()` reads obstacles and chairs from the built world, so the tests run against the furniture that is drawn.
+
+Verified: full build and 282 tests (281 pass, 1 skipped). 240 randomised moves of 12 to 18 agents between rooms all settled with nobody parked. The real component was run in headless Chromium with software rendering and a stub API: walking to rooms, chairs and overflow, changes mid-walk, standing up, reduced motion, the parked message and the animation loop stopping. Zero paid calls.
+
+Not verified: Electron, a real display or GPU, and frame rate. The Electron scripts named in the checkpoint below are not in this repository and were not rerun.
+
+Limits: planning is local, not a guarantee against every possible deadlock; one that cannot be resolved ends in the parked state. Reduced motion and hidden windows still place people directly. Name labels overlap when a room is crowded.
 ## Handoff — seating/traffic checkpoint, 2026-10-30
 
 Usage reached100%five-hour; no reset used. Save this checkpoint before further work. Existing12-agent wings remain paged copies of the same campus layout:30agents produce12/12/6. They are not physically connected buildings. Wing screenshots are in docs/images/wing-1.png through wing-3.png.
