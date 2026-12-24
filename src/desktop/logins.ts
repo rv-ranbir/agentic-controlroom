@@ -21,14 +21,20 @@ export function readLoginState(id: CliLogin, output: string): LoginState {
   return ok ? "signed-in" : "signed-out";
 }
 
+/** When the sign-in ends, if the provider says so. Only Claude does. */
+export function readLoginExpiry(output: string): string | undefined {
+  const at = /"loginExpiresAt":\s*"([^"]+)"/.exec(output)?.[1];
+  return at && Number.isFinite(Date.parse(at)) ? at : undefined;
+}
+
 /** Ask the provider's own command-line app whether it is signed in. */
-export function loginState(id: CliLogin): Promise<LoginState> {
+export function loginState(id: CliLogin): Promise<{ state: LoginState; expiresAt?: string }> {
   return new Promise((resolve) => {
     let bin: string;
-    try { bin = CLI[id].bin(); } catch { resolve("not-installed"); return; }
+    try { bin = CLI[id].bin(); } catch { resolve({ state: "not-installed" }); return; }
     const shell = process.platform === "win32"; // npm installs these as .cmd files; the arguments are fixed
     execFile(shell ? `"${bin}"` : bin, CLI[id].status, { shell, timeout: 20_000, windowsHide: true }, (error, stdout, stderr) =>
-      resolve(readLoginState(id, `${stdout}\n${stderr}\n${error?.message ?? ""}`)));
+      resolve({ state: readLoginState(id, `${stdout}\n${stderr}\n${error?.message ?? ""}`), expiresAt: readLoginExpiry(stdout) }));
   });
 }
 

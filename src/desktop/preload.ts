@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld("api", {
     ipcRenderer.invoke("room:meeting", { projectId, agentIds, topic, rounds }),
   startDebate: (projectId: string, analystIds: string[], managerId: string, topic: string, maxRounds: number) =>
     ipcRenderer.invoke("room:debate", { projectId, analystIds, managerId, topic, maxRounds }),
+  sendTask: (projectId: string, id: string) => ipcRenderer.invoke("tasks:send", { projectId, id }),
   listTasks: (projectId: string) => ipcRenderer.invoke("tasks:list", projectId),
   createTask: (projectId: string, title: string, description: string, assigneeAgentId: string | undefined, createdBy: string, attachments?: string[], sourcePlanningMessageId?: string) =>
     ipcRenderer.invoke("tasks:create", { projectId, title, description, assigneeAgentId, createdBy, attachments, sourcePlanningMessageId }),

@@ -29,6 +29,14 @@ export interface ClaudeCliOptions {
 }
 
 /**
+ * Headless runs cannot ask for permission, so Claude blocks web tools unless they are
+ * allowed up front. An agent whose CLI flags set their own tool rules keeps them.
+ */
+export function webToolArgs(extraArgs: string[]): string[] {
+  return extraArgs.some((a) => /^--(tools|allowed-?tools|disallowed-?tools)(=|$)/i.test(a)) ? [] : ["--allowedTools", "WebSearch,WebFetch"];
+}
+
+/**
  * Backend for the Claude Code CLI (`claude`), using the user's existing
  * Claude subscription/login. Prompt is written to stdin, so argv carries only
  * static flags — safe to spawn through a shell shim on Windows.
@@ -87,7 +95,7 @@ export class ClaudeCliBackend implements AgentBackend {
     const args = ["-p", "--output-format", streaming ? "stream-json" : "json", "--permission-mode", this.permissionMode];
     if (streaming) args.push("--verbose"); // claude requires --verbose with stream-json in -p mode
     if (this.model) args.push("--model", this.model);
-    args.push(...this.extraArgs);
+    args.push(...webToolArgs(this.extraArgs), ...this.extraArgs);
     return args;
   }
 

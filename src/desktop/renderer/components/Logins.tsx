@@ -14,6 +14,13 @@ const KEYS = [
 ] as const;
 const LABEL = { "signed-in": "Signed in", "signed-out": "Not signed in", "not-installed": "Not installed" };
 
+/** A warning from three days before a sign-in ends. */
+function expiryNote(info: LoginInfo | null, id: string): string {
+  const at = id === "claude" && info?.cli.claude === "signed-in" ? info.expiresAt.claude : undefined;
+  if (!at || Date.parse(at) - Date.now() > 3 * 86_400_000) return "";
+  return `sign in again before ${new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`;
+}
+
 function useLogins() {
   const [info, setInfo] = useState<LoginInfo | null>(null);
   const refresh = useCallback(() => api.listLogins().then(setInfo).catch((err) => useStore.getState().showToast(String(err))), []);
@@ -32,7 +39,7 @@ export function LoginStrip() {
   return (
     <div className="loginStrip" aria-label="Logins">
       {CLIS.map((c) => (
-        <span key={c.id}><span className={`loginDot ${info?.cli[c.id] ?? ""}`} />{c.name}: {info ? LABEL[info.cli[c.id]].toLowerCase() : "checking…"}</span>
+        <span key={c.id}><span className={`loginDot ${info?.cli[c.id] ?? ""}`} />{c.name}: {info ? LABEL[info.cli[c.id]].toLowerCase() : "checking…"}{expiryNote(info, c.id) && <strong className="loginWarn"> · {expiryNote(info, c.id)}</strong>}</span>
       ))}
       <button type="button" className="pillBtn ghostBtn mono" onClick={() => useStore.getState().showView("admin")}>manage logins</button>
     </div>
@@ -63,12 +70,12 @@ export function LoginsCard({ allowed }: { allowed: string[] }) {
           return (
             <li key={c.id}>
               <span className={`loginDot ${state ?? ""}`} />
-              <span className="loginName"><strong>{c.name}</strong><span>{c.detail}</span>{off(c.id)}</span>
+              <span className="loginName"><strong>{c.name}</strong><span>{c.detail}</span>{expiryNote(info, c.id) && <span className="loginWarn">Ends soon: {expiryNote(info, c.id)}</span>}{off(c.id)}</span>
               <span className="loginState">{state ? LABEL[state] : "Checking…"}</span>
               {state === "not-installed"
                 ? <button type="button" className="pillBtn ghostBtn mono" onClick={() => void attempt(() => api.openLoginInstall(c.id))}>how to install</button>
-                : <button type="button" className={`pillBtn mono ${state === "signed-out" ? "fillBtn" : "ghostBtn"}`} disabled={!state} aria-label={`${state === "signed-in" ? "Switch account" : "Sign in"} for ${c.name}`}
-                    onClick={() => void attempt(() => api.startLogin(c.id), `Finish signing in to ${c.name} in the window that opened`)}>{state === "signed-in" ? "switch account" : "sign in"}</button>}
+                : <button type="button" className={`pillBtn mono ${state === "signed-out" || expiryNote(info, c.id) ? "fillBtn" : "ghostBtn"}`} disabled={!state} aria-label={`${state === "signed-in" ? "Switch account" : "Sign in"} for ${c.name}`}
+                    onClick={() => void attempt(() => api.startLogin(c.id), `Finish signing in to ${c.name} in the window that opened`)}>{state === "signed-in" ? (expiryNote(info, c.id) ? "sign in again" : "switch account") : "sign in"}</button>}
             </li>
           );
         })}

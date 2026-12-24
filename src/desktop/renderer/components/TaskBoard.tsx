@@ -1,4 +1,3 @@
-import { withFiles } from "../lib/shareFiles";
 import { TopBar } from "./TopBar";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useStore } from "../store";
@@ -28,7 +27,7 @@ function noteStyle(id: string): CSSProperties {
 export function TaskBoard() {
   const selectedProjectId = useStore((s) => s.selectedProjectId);
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
-  const { showView, assignTask, showToast } = useStore.getState();
+  const { showView, showToast } = useStore.getState();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [formOpen, setFormOpen] = useState(false);
 
@@ -36,6 +35,12 @@ export function TaskBoard() {
     if (selectedProjectId) void api.listTasks(selectedProjectId).then(setTasks);
   };
   useEffect(refresh, [selectedProjectId]);
+  const anyRunning = tasks.some((t) => t.running);
+  useEffect(() => {
+    if (!anyRunning) return;
+    const id = setInterval(refresh, 1500);
+    return () => clearInterval(id);
+  }, [anyRunning, selectedProjectId]);
 
   if (!project) {
     return (
@@ -50,7 +55,7 @@ export function TaskBoard() {
   }
 
   const setStatus = async (t: TaskItem, status: TaskItem["status"]) => {
-    await api.updateTask(project.id, t.id, { status });
+    await api.updateTask(project.id, t.id, { status, note: undefined });
     refresh();
   };
 
@@ -64,19 +69,20 @@ export function TaskBoard() {
     refresh();
   };
 
+  const defaultChecker = project.agents.find((a) => (a.roleId ?? a.id) === "fact-checker")?.id ?? "";
+  const checkerOf = (t: TaskItem) => {
+    const id = t.checkerAgentId ?? defaultChecker;
+    return id === t.assigneeAgentId ? "" : id;
+  };
+
   const send = async (t: TaskItem) => {
-    const agent = project.agents.find((a) => a.id === t.assigneeAgentId);
-    if (!t.assigneeAgentId || !agent) { showToast("Pick an assignee first"); return; }
-    let message: string;
     try {
-      message = await withFiles(project.id, t.assigneeAgentId, `[Task] ${t.title}${t.description ? `\n\n${t.description}` : ""}`, t.attachments ?? []);
+      await api.updateTask(project.id, t.id, { checkerAgentId: checkerOf(t) });
+      await api.sendTask(project.id, t.id);
+      showToast(`Sent "${t.title}"`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err));
-      return;
+      showToast((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, ""));
     }
-    assignTask(t.assigneeAgentId, message);
-    void api.updateTask(project.id, t.id, { status: "in_progress" });
-    showToast(`Sent "${t.title}" to ${agent?.name ?? "agent"}`);
     refresh();
   };
 
@@ -128,19 +134,35 @@ export function TaskBoard() {
                         className="mono"
                         style={{ background: "rgba(0,0,0,.06)", color: "#2A2420", border: "1px solid rgba(42,36,32,.3)", borderRadius: 5, fontSize: 10, flex: 1 }}
                         value={t.assigneeAgentId ?? ""}
+                        disabled={t.running}
                         onChange={(e) => void setAssignee(t, e.target.value)}
                       >
                         <option value="">Unassigned</option>
                         {project.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                       </select>
                     </div>
+                    {t.assigneeAgentId && project.agents.length > 1 && (
+                      <label className="mono stickyMeta" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: 10 }}>
+                        Checked by
+                        <select
+                          className="mono" disabled={t.running}
+                          style={{ background: "rgba(0,0,0,.06)", color: "#2A2420", border: "1px solid rgba(42,36,32,.3)", borderRadius: 5, fontSize: 10, flex: 1 }}
+                          value={checkerOf(t)}
+                          onChange={(e) => void api.updateTask(project.id, t.id, { checkerAgentId: e.target.value }).then(refresh)}
+                        >
+                          <option value="">No one</option>
+                          {project.agents.filter((a) => a.id !== t.assigneeAgentId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    {(t.running || t.note) && <div role="status" className="stickyBody" style={{ fontSize: 11.5, marginTop: 6 }}>{t.running ? "Working…" : t.note}</div>}
                     <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                      {COLUMNS.filter((c) => c.id !== t.status).map((c) => (
+                      {!t.running && COLUMNS.filter((c) => c.id !== t.status).map((c) => (
                         <button key={c.id} className="pillBtn ghostBtn mono" style={{ fontSize: 10 }} onClick={() => void setStatus(t, c.id)}>
                           &rarr; {c.label}
                         </button>
                       ))}
-                      {t.assigneeAgentId && (
+                      {t.assigneeAgentId && !t.running && (
                         <button className="pillBtn fillBtn mono" style={{ fontSize: 10 }} onClick={() => void send(t)}>send</button>
                       )}
                     </div>

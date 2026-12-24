@@ -60,7 +60,7 @@ export interface TeamMember {
   refId: string;
 }
 export type LoginState = "signed-in" | "signed-out" | "not-installed";
-export interface LoginInfo { cli: Record<"claude" | "codex" | "cursor", LoginState>; keys: string[] }
+export interface LoginInfo { cli: Record<"claude" | "codex" | "cursor", LoginState>; expiresAt: { claude?: string }; keys: string[] }
 
 export interface Team {
   builtin?: boolean;
@@ -93,6 +93,9 @@ export interface TaskItem {
   attachments?: string[];
   createdAt: string;
   sourcePlanningMessageId?: string;
+  checkerAgentId?: string;
+  running?: boolean;
+  note?: string;
 }
 
 export interface PlanningMessage {
@@ -203,6 +206,7 @@ export interface DesktopApi {
   setCategoryMembers(categoryId: string, members: TeamMember[]): Promise<AdminConfig>;
   startMeeting(projectId: string, agentIds: string[], topic: string, rounds: number): Promise<void>;
   startDebate(projectId: string, analystIds: string[], managerId: string, topic: string, maxRounds: number): Promise<void>;
+  sendTask(projectId: string, id: string): Promise<void>;
   listTasks(projectId: string): Promise<TaskItem[]>;
   createTask(projectId: string, title: string, description: string, assigneeAgentId: string | undefined, createdBy: TaskItem["createdBy"], attachments?: string[], sourcePlanningMessageId?: string): Promise<TaskItem>;
   pickAttachment(): Promise<string | null>;
