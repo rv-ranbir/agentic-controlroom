@@ -196,6 +196,10 @@ export interface DesktopApi {
   setCategoryMembers(categoryId: string, members: TeamMember[]): Promise<AdminConfig>;
   startMeeting(projectId: string, agentIds: string[], topic: string, rounds: number): Promise<void>;
   startDebate(projectId: string, analystIds: string[], managerId: string, topic: string, maxRounds: number): Promise<void>;
+  listSteps(projectId: string): Promise<import("../approvals").PendingStep[]>;
+  answerStep(projectId: string, id: string, answer: import("../approvals").StepAnswer): Promise<void>;
+  allowedSteps(projectId: string): Promise<import("../approvals").AllowedStep[]>;
+  forgetStep(projectId: string, tool: string, command: string): Promise<void>;
   answerTask(projectId: string, id: string, text: string, approve: boolean): Promise<void>;
   pauseTask(projectId: string, id: string): Promise<void>;
   addCompanyTeam(projectId: string, workflowId: string): Promise<void>;

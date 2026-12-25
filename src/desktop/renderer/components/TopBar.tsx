@@ -1,5 +1,6 @@
 import "./Navigation.css";
 import { LoginNotice } from "./Logins";
+import { StepRequests } from "./StepRequests";
 import { CapabilityPanel } from "./CapabilityPanel";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
@@ -76,6 +77,7 @@ export function TopBar() {
         </div></details>
       </nav>}
       {selected && <LoginNotice project={selected} />}
+      {selected && <StepRequests key={selected.id} project={selected} />}
       {open && (
         <div id="projectMenu" ref={menuRef}>
           {projects.length === 0 && <div className="menuEmpty">No projects yet.</div>}
