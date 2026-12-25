@@ -1,6 +1,6 @@
 import "./StepRequests.css";
-import { useEffect, useState } from "react";
 import { useStore } from "../store";
+import { usePendingSteps } from "../lib/usePendingSteps";
 import { errorText } from "../lib/errorText";
 import type { PendingStep, StepAnswer } from "../../approvals";
 import type { Project } from "../types";
@@ -9,13 +9,7 @@ const wording = (s: PendingStep) => (typeof s.input.command === "string" ? s.inp
 
 /** An agent is waiting for the owner's permission. Shown on every project screen until it is answered. */
 export function StepRequests({ project }: { project: Project }) {
-  const [steps, setSteps] = useState<PendingStep[]>([]);
-  const load = () => api.listSteps(project.id).then(setSteps);
-  useEffect(() => {
-    void load();
-    const id = setInterval(() => void load(), 1000);
-    return () => clearInterval(id);
-  }, [project.id]);
+  const [steps, load] = usePendingSteps(project.id);
   const answer = async (id: string, value: StepAnswer) => {
     try { await api.answerStep(project.id, id, value); } catch (err) { useStore.getState().showToast(errorText(err)); }
     await load();
@@ -23,7 +17,7 @@ export function StepRequests({ project }: { project: Project }) {
   return (
     <>
       {steps.map((s) => (
-        <section key={s.id} className="stepRequest" role="alert" aria-label="Permission request">
+        <section key={s.id} data-agent={s.agentId} tabIndex={-1} className="stepRequest" role="alert" aria-label="Permission request">
           <div className="stepText">
             <strong>{project.agents.find((a) => a.id === s.agentId)?.name ?? "An agent"} asks to {typeof s.input.command === "string" ? "run this command" : `use ${s.tool}`}</strong>
             {s.input.dangerouslyDisableSandbox === true && <em>It asks to run outside the safety sandbox.</em>}

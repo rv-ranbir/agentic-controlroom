@@ -12,6 +12,7 @@ import { OfficeCharacter } from "./OfficeCharacter";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store";
 import { useOfficePresence } from "../lib/useOfficePresence";
+import { usePendingSteps } from "../lib/usePendingSteps";
 import { useOfficeHomes } from "../lib/useOfficeHomes";
 import { buildRooms, agentRoomMap, createOfficeLayoutState, type RoomKind } from "../../officeLayout";
 import { RoomFloor, Whiteboard, HeadChair, UpholsteredChair } from "./OfficeIllustration";
@@ -143,7 +144,9 @@ export function OfficeFloor() {
   const [selectedAgent, setSelectedAgent] = useState<string | null>(null);
   const { showView, selectAgent } = useStore.getState();
 
-  const [campusMode, setCampusMode] = useState(false);
+  const [campusMode, setCampusModeState] = useState(() => localStorage.getItem("office-3d") === "on");
+  const setCampusMode = (on: boolean) => { localStorage.setItem("office-3d", on ? "on" : "off"); setCampusModeState(on); };
+  const [draft, setDraft] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [preferences, setPreferences] = useState(() => readOfficePreferences(selectedProjectId ?? ""));
   const [resultsOpen, setResultsOpen] = useState(false);
@@ -155,6 +158,7 @@ export function OfficeFloor() {
   const [motionReduced, setMotionReduced] = useState(reducedMotionPreferred);
 
   const sessions = useOfficePresence(selectedProjectId);
+  const [steps] = usePendingSteps(selectedProjectId ?? "");
   const [selectedSubagent, setSelectedSubagent] = useState<string | null>(null);
   const [subagentPage, setSubagentPage] = useState(0);
   const subagentRecords = useOfficeSubagents(selectedProjectId);
@@ -403,12 +407,12 @@ export function OfficeFloor() {
 
   const selectedAgentData = agents.find((a) => a.id === selectedAgent);
   const recentMessage = selectedAgentData ? messages.filter((m) => m.agentId === selectedAgentData.id).pop() : null;
-  const selectedAgentState = selectedAgentData ? (anchorFor(selectedAgentData.id).zone === "planning" ? "Planning" : statusLabel(agentStates[selectedAgentData.id] ?? "idle")) : null;
+  const selectedAgentState = selectedAgentData ? (steps.some((s) => s.agentId === selectedAgentData.id) ? "Needs permission" : anchorFor(selectedAgentData.id).zone === "planning" ? "Planning" : statusLabel(agentStates[selectedAgentData.id] ?? "idle")) : null;
   const selectedAnchor = selectedAgentData ? anchorFor(selectedAgentData.id) : null;
   const selectedZone = selectedAnchor?.zone ?? "home";
-  const selectedLocationLabel = selectedZone === "home" ? (campusMode ? "Campus workspace" : "At desk") : (campusMode && selectedZone === "meeting" ? "Research library" : preferences[selectedZone]);
+  const selectedLocationLabel = selectedZone === "home" ? "At desk" : preferences[selectedZone];
 
-  const handleAgentClick = (agentId: string) => { setSelectedSubagent(null); setSelectedAgent(agentId); };
+  const handleAgentClick = (agentId: string) => { setSelectedSubagent(null); if (agentId !== selectedAgent) setDraft(""); setSelectedAgent(agentId); };
 
   const handleNavigateToRoom = (room: "meeting" | "planning" | "debate" | "board" | "workflows") => showView(room);
 
@@ -420,7 +424,7 @@ export function OfficeFloor() {
       <header className="rvHeader">
         <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
         <span className="rvName">{project.name}</span>
-        <button className="pillBtn ghostBtn" aria-pressed={campusMode} onClick={()=>{setCampusMode(v=>!v);setSelectedAgent(null);}}>3D campus</button>
+        <button className="pillBtn ghostBtn" aria-pressed={campusMode} onClick={()=>{setCampusMode(!campusMode);setSelectedAgent(null);}}>3D office</button>
         <span className="dim mono" style={{ fontSize: 10.5 }}>Office</span>
         <span className="dim mono rvHeaderStats">{agents.length} agent{agents.length === 1 ? "" : "s"} · {sessions.length} active session{sessions.length === 1 ? "" : "s"}</span>
       </header>
@@ -476,7 +480,7 @@ export function OfficeFloor() {
               {!matchedAgents.length&&<p>No people match your search.</p>}
               {subagentRecords.filter(r=>rosterIds.has(r.parentAgentId)&&(!term||`${r.description} ${parentNames.get(r.parentAgentId)}`.toLowerCase().includes(term))).map(r=><button key={r.id} onClick={()=>{setSelectedAgent(r.parentAgentId);setSelectedSubagent(r.id);}}><strong>{r.description}</strong><span>{parentNames.get(r.parentAgentId)} · {r.status==='unobserved'?'Status unavailable':r.status}</span></button>)}
             </section>}
-            {campusMode && <Suspense fallback={<p role="status">Loading 3D campus…</p>}><Campus3D subagents={subagentRecords} selectedSubagent={selectedSubagent} onSelectSubagent={record=>{setSelectedAgent(record.parentAgentId);setSelectedSubagent(record.id);}} onFallback={()=>setCampusMode(false)} key={project.id} project={project} sessions={sessions} agentStates={agentStates} selectedAgent={selectedAgent} onSelectAgent={handleAgentClick} onRoom={kind=>kind==='results'?setResultsOpen(true):handleNavigateToRoom(kind)} /></Suspense>}
+            {campusMode && <Suspense fallback={<p role="status">Loading 3D office…</p>}><Campus3D subagents={subagentRecords} messages={messages} steps={steps} selectedSubagent={selectedSubagent} onSelectSubagent={record=>{setSelectedAgent(record.parentAgentId);setSelectedSubagent(record.id);}} onFallback={()=>setCampusMode(false)} key={project.id} project={project} sessions={sessions} agentStates={agentStates} selectedAgent={selectedAgent} onSelectAgent={handleAgentClick} onRoom={kind=>kind==='results'?setResultsOpen(true):handleNavigateToRoom(kind)} /></Suspense>}
             <div className="osGridArea" hidden={campusMode}>
               <span className="osExploreHint">Scroll to explore · Ctrl + wheel to zoom · Drag empty space to pan</span>
               {agents.length === 0 ? (
@@ -580,7 +584,7 @@ export function OfficeFloor() {
               </div>
               <div className="osInspectorContent">
                 <section className="osAgentOverview" aria-label="Agent overview">
-                  <div className="osAgentPortrait"><OfficeCharacter agentId={selectedAgentData.id} working={false} /></div>
+                  {!campusMode && <div className="osAgentPortrait"><OfficeCharacter agentId={selectedAgentData.id} working={false} /></div>}
                   <div>
                     <span className="osInspectorLabel">Current state</span>
                     <strong className="osAgentState">{selectedAgentState || "Unknown"}</strong>
@@ -601,8 +605,19 @@ export function OfficeFloor() {
                 </section>
               </div>
               <div className="osInspectorActions">
+                <form className="osMessage" onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!draft.trim()) return;
+                  selectAgent(selectedAgentData.id);
+                  useStore.getState().submitComposer(draft.trim());
+                  setDraft("");
+                }}>
+                  <textarea rows={2} value={draft} aria-label={`Message ${selectedAgentData.name}`} placeholder={`Message ${selectedAgentData.name}…`} onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
+                  <button className="pillBtn fillBtn" disabled={!draft.trim()}>{agentStates[selectedAgentData.id] === "working" ? "Queue" : "Send"}</button>
+                </form>
                 <button
-                  className="pillBtn fillBtn"
+                  className="pillBtn ghostBtn"
                   onClick={() => {
                     selectAgent(selectedAgentData.id);
                     showView("room");
