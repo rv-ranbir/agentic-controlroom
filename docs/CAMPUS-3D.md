@@ -1,3 +1,25 @@
+# 3D office
+
+The floor's **3D office** button opens it, and the app remembers the choice. The flat office stays for computers without 3D graphics.
+
+What it shows comes only from recorded facts: board tasks, agent states, running sessions, permission requests, delegated work and published results.
+
+- **Desks** follow the team relations set on the board. Each team has its own carpet; agents without relations share one. Twelve desks fit on a floor ("wing").
+- **Screens** show the agent's current task and the last thing it wrote. Free people turn their chair to the room.
+- **A raised hand** means a step waits for permission. Clicking it, or "needs you", moves to the desk and to the request at the top of the page.
+- **Rooms** fill up while a meeting, planning reply or debate runs. The meeting room and boardroom seat 10, the strategy room 6; the rest stand.
+- **Night** and the **Graphics** level are saved. Full: every layer, always gently moving while the window is in front. Calm: the same light, drawn only while something happens. Simple: no shadows, soft contact shading or glow. If the computer cannot keep up with Full, the office switches to Calm and says so.
+- **Only the floor is shown**, on a plain backdrop. A meadow and a city around it were tried and dropped: they added weight and said nothing about the work.
+- **People** are block figures built in code. Skin, hair and face come from the agent's id, so an agent always looks the same; clothes come from the job (suit and tie, hoodie and headphones, lanyard, scarf). Every joint eases towards its pose, so nobody snaps or shakes. Scanned, realistic figures were tried and dropped.
+
+Files: `campus3dDesks.ts` (what a desk shows, teams, floors; tested), `campus3dNavigation.ts` and `campus3dTraffic.ts` (walking; tested), `renderer/lib/campus3dWorld.ts` (building and desks), `campus3dPeople.ts` (characters and poses), `campus3dScreens.ts` (screens and gallery cards), `campus3dAtmosphere.ts` (steam, confetti, machine lights), `campus3dEngine.ts` (scene, light, camera, movement), `renderer/components/Campus3D.tsx` (data and controls).
+
+Walking and camera moves are drawn at full speed. Otherwise Full draws about 31 pictures a second while the window has focus; Calm and Simple draw 14 and 10 while someone types or waves, and none when nothing moves.
+
+Not built: the wall board and folders carried between agents, first-person walking, other places.
+
+The notes below describe the earlier campus and are kept for history.
+
 ## Latest checkpoint — blocked traffic, 2026-12-25
 
 Real Electron runs with 12 agents (full-room meeting, meeting plus debate crossing, and a room swap mid-walk) showed that two agents meeting in a one-person passage could block each other permanently. A walker now waits and replans as before, but after 3 seconds of accumulated blocking it passes through whoever is in the way, then resumes normal spacing. This bounds blocked-traffic work; the cost is a brief visual overlap. Every scenario now ends with everyone in place, with no agent walking through furniture. Overflow stands: the research library has 3 usable seats for 12 participants. The chair approach still snaps about 1.1 units. Rendering stops once everyone has arrived. This supersedes the traffic items under NEXT below.
@@ -59,7 +81,7 @@ Session changes now walk existing agents from their actual current position, inc
 
 Source: src/desktop/campus3dNavigation.ts + tests; Campus3D integration. Economical gpt-6-luna worker implemented pure navigation and seven meaningful tests (all pass); main integrated renderer animation. Desktop build passes. Real Electron local-provider fixture verifies changed rendered pixels during walking, completion mid-walk returning home, reduced motion, no page errors, two local mock calls/zero paid. Script delegation/campus3d-motion-test.mjs; screenshot delegation/campus3d-walking.png. Existing 3D camera/roster/results/reopen/graphics-loss tests still pass. No commit or push.
 
-Preserve unrelated user edits in MeetingRoom.tsx/store.ts and untracked original office assets. No commit/push performed. Image-backed CampusScene prototype files/assets remain unused by the new 3D entry point, retained as visual exploration.
+Preserve unrelated user edits in MeetingRoom.tsx/store.ts and untracked original office assets. No commit/push performed.
 ## Compact campus checkpoint — 2026-10-30
 Rooms now sit closer together (x -9/0/9, z -5/+5); corridor width reduced from4.45 to2.4, foundation inset reduced, central gap contains a planted bench courtyard. Default/reset camera moved closer. Session anchors and gallery planes derive actual room coordinates; navigation uses new furniture geometry. Gallery plane sits0.02 ahead of frame backing to prevent depth overlap and intercepted clicks (found by real Electron regression).
 Validation: desktop build/typecheck, walking/retargeting/reduced-motion, camera/12-and30-roster/inspector/wings/fallback, and gallery surface click/preview/refresh/error recovery/project isolation all pass. Zero paid calls. Screenshot: delegation/campus3d-gallery.png. Layout is more compact but remains stylized; real chart thumbnails, detailed model fidelity and seated poses remain future work. No commit/push; preserve unrelated changes.

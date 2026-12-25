@@ -1,18 +1,52 @@
-.campus3d{position:relative;display:flex;flex-direction:column;flex:1;min-height:300px;min-width:0;background:#202925;color:#f1eadc;font:13px/1.5 system-ui,sans-serif;overflow:hidden}
-.campus3dToolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-bottom:1px solid #465046;background:#252e29;z-index:2}
-.campus3dToolbar>div{display:flex;align-items:center;gap:10px}.campus3dToolbar strong{font:20px Georgia,serif}.campus3dToolbar span{font-size:11px;color:#b8c3b6}
-.campus3d button{font:inherit;border:1px solid #626e60;background:#303b33;color:#f1eadc;padding:7px 11px;border-radius:5px;cursor:pointer}.campus3d button:hover:not(:disabled),.campus3d button[aria-pressed=true]{background:#52604a}.campus3d button:focus-visible{outline:2px solid #ffcf7d;outline-offset:3px}.campus3d button:disabled{opacity:.4;cursor:default}
-.campus3dStage{position:relative;flex:1;min-height:0;width:100%;overflow:hidden}.campus3dStage canvas{display:block;width:100%;height:100%;touch-action:none}
-.campus3dHint{position:absolute;left:18px;top:75px;padding:6px 10px;background:#202925d9;color:#cdd7ca;font-size:11px;pointer-events:none;border-radius:4px}
-.campus3dRooms{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px;background:#252e29;border-top:1px solid #465046}
-.campus3dWings{position:absolute;right:18px;bottom:65px;display:flex;align-items:center;gap:10px;padding:6px;background:#202925df;border-radius:5px}
-.campus3dPeople{position:absolute;right:16px;top:70px;bottom:65px;width:min(310px,85%);background:#252e29f5;padding:16px;border:1px solid #677161;overflow:auto;border-radius:8px;z-index:4}.campus3dPeople header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.campus3dPeople>button{width:100%;display:flex;justify-content:space-between;margin:5px 0;gap:12px}.campus3dPeople span{color:#c7cebd}
-.campus3dFallback{position:absolute;inset:65px 0 55px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px;background:#202925;z-index:5}.campus3dFallback p{max-width:420px}
-@media(max-width:800px){.campus3dToolbar{flex-wrap:wrap;padding:10px}.campus3dToolbar strong{font-size:17px}.campus3dToolbar>div{flex-wrap:wrap}.campus3dToolbar span{display:none}.campus3dHint{display:none}.campus3dRooms{justify-content:flex-start;gap:5px}.campus3dRooms button{font-size:11px;padding:6px}.campus3dWings{bottom:90px;font-size:11px}.campus3dPeople{top:100px}.campus3d{min-height:350px}}
-.campus3d{min-height:0}.campus3dStage{min-height:160px}@media(max-width:1200px){.officeStudio:has(.campus3d) .osInspector{max-height:35vh;flex-shrink:0}}
-
-.campus3dMotion{position:absolute;left:18px;bottom:65px;max-width:65%;padding:6px 10px;background:#202925ed;color:#d7e2cb;font-size:11px;border-radius:4px;pointer-events:none}@media(max-width:800px){.campus3dMotion{bottom:92px;max-width:45%}}
-
-.campus3dDelegates>button{flex-direction:column;text-align:left;overflow-wrap:anywhere}.campus3dDelegates header{flex-wrap:wrap;gap:8px}.campus3dDelegates nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.campus3dToolbar{flex-wrap:wrap}
-
-.campus3dGallery>button{flex-direction:column;text-align:left;overflow-wrap:anywhere}.campus3dGallery header{flex-wrap:wrap;gap:8px}
+.campus3d { --asks: #ff8f5a; --needs: #f0bd4e; --working: #58c4b4; --done: #78c98d; position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--paper); color: var(--ink); font: 13px/1.45 var(--font-body); }
+.campus3d button { font: 600 12.5px/1.3 var(--font-body); padding: 7px 12px; color: var(--ink); background: transparent; border: 1px solid var(--rule); border-radius: 999px; cursor: pointer; }
+.campus3d button:hover:not(:disabled) { border-color: var(--ink-50); }
+.campus3d button:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--ink-16); border-color: var(--ink-50); }
+.campus3d button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.campus3d button:disabled { opacity: .4; cursor: default; }
+.campus3dToolbar, .campus3dRooms { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 9px 16px; background: var(--deck); }
+.campus3dToolbar { border-bottom: 1px solid var(--rule); }
+.campus3dRooms { justify-content: center; border-top: 1px solid var(--rule); }
+.campus3dGap { flex: 1; }
+.campus3dGraphics { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 12.5px; }
+.campus3dGraphics select { padding: 6px 9px; font: 600 12.5px/1.3 var(--font-body); color: var(--ink); background: var(--deck); border: 1px solid var(--rule); border-radius: 999px; }
+.campus3dGraphics select:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.campus3d .needsYou { color: #241a08; background: var(--needs); border-color: var(--needs); }
+.campus3dStage { position: relative; flex: 1; min-height: 160px; overflow: hidden; }
+.campus3dStage canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+.campus3dStage canvas:focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; }
+.campus3dLabels { position: absolute !important; inset: 0; pointer-events: none; }
+.campus3dTag { display: grid; justify-items: center; max-width: 150px; padding: 3px 9px; font: 600 11.5px/1.3 var(--font-body); color: #22282c; background: rgba(255, 255, 255, .92); border-radius: 9px; box-shadow: 0 1px 5px rgba(0, 0, 0, .22); pointer-events: auto; cursor: pointer; user-select: none; }
+.campus3dTag b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campus3dTag span { font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.campus3dTag.is-working span { color: #17695d; }
+.campus3dTag.is-done span { color: #2f6b3e; }
+.campus3dTag.is-needs { background: #ffd982; }
+.campus3dTag.is-asks { background: #ff9a68; }
+.campus3dTag.is-asks, .campus3dTag.is-needs { z-index: 1000 !important; }
+.campus3dTag.dot:not(:hover) { width: 11px; height: 11px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #9aa4a8; }
+.campus3dTag.dot:not(:hover) * { display: none; }
+.campus3dTag.dot.is-working:not(:hover) { background: #1f9a89; }
+.campus3dTag.dot.is-done:not(:hover) { background: #4a9a5e; }
+.campus3dTag.dot.is-needs:not(:hover) { background: #f0bd4e; }
+.campus3dTag.dot.is-asks:not(:hover) { background: #ff7a3d; }
+.campus3dTag:hover { z-index: 1001 !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .campus3dTag.is-asks { animation: campus3dCall 1.5s ease-out infinite; }
+  @keyframes campus3dCall { from { box-shadow: 0 0 0 0 rgba(255, 122, 61, .75); } to { box-shadow: 0 0 0 13px rgba(255, 122, 61, 0); } }
+}
+.campus3dTag.sel { outline: 2.5px solid #ffd27a; }
+.campus3dTag.small { font-size: 10px; max-width: 120px; opacity: .92; }
+.campus3dRoomTag { font: 700 11px/1 var(--font-body); letter-spacing: .02em; padding: 3px 7px; color: #3d382f; background: rgba(255, 255, 255, .8); border-radius: 5px; }
+.campus3d[data-night="true"] .campus3dRoomTag { color: #dfe6f5; background: rgba(16, 19, 29, .72); }
+.campus3dMotion, .campus3dWings { position: absolute; z-index: 3; bottom: 12px; padding: 6px 11px; font-size: 12px; background: var(--deck); border: 1px solid var(--rule); border-radius: 999px; }
+.campus3dMotion { left: 14px; max-width: 55%; pointer-events: none; color: var(--ink-70); }
+.campus3dWings { right: 14px; display: flex; align-items: center; gap: 9px; }
+.campus3dPeople { position: absolute; z-index: 4; top: 12px; right: 12px; bottom: 58px; width: min(310px, calc(100% - 24px)); padding: 14px; overflow: auto; background: var(--deck); border: 1px solid var(--rule); border-radius: 12px; }
+.campus3dPeople header, .campus3dPeople nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.campus3dPeople > button { display: grid; gap: 2px; width: 100%; margin: 6px 0; padding: 9px 12px; text-align: left; border-radius: 9px; overflow-wrap: anywhere; }
+.campus3dPeople > button span { font-weight: 400; color: var(--ink-70); }
+.campus3dPeople > button :is(.is-asks, .is-needs) { font-weight: 700; color: var(--signal); }
+.campus3dFallback { position: absolute; z-index: 5; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 30px; text-align: center; background: var(--paper); }
+@media (max-width: 1200px) { .officeStudio:has(.campus3d) .osInspector { max-height: 45vh; flex-shrink: 0; } }
+@media (max-width: 800px) { .campus3dToolbar, .campus3dRooms { padding: 7px 9px; gap: 5px; } .campus3d button { font-size: 11.5px; padding: 6px 9px; } .campus3dGap { display: none; } .campus3dTag { max-width: 116px; padding: 2px 6px; font-size: 10px; } }

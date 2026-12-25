@@ -5,6 +5,7 @@ import { errorText } from "../lib/errorText";
 import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { colorFor, initials } from "../lib/agents";
+import { taskDoer } from "../../campus3dDesks";
 import type { Project, TaskItem } from "../types";
 
 const COLUMNS: { id: TaskItem["status"]; label: string }[] = [
@@ -106,7 +107,7 @@ export function TaskBoard() {
 
   const card = (t: TaskItem) => {
     const top = goalOf(t);
-    const doer = t.next === "check" ? t.checkerAgentId : t.next === "ask-lead" ? tasks.find((x) => x.id === t.parentId)?.assigneeAgentId : t.assigneeAgentId;
+    const doer = taskDoer(tasks, t);
     const wantsStep = !!t.running && !!doer && asking.includes(doer);
     const state = top !== t && !top.planOk && t.queued && !t.running ? { id: "idle", label: "Waits for your approval" } as const
       : wantsStep ? { id: "you", label: "Needs you" } as const : stateOf(t);
