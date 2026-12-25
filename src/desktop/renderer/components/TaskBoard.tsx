@@ -1,5 +1,8 @@
+import "./TaskBoard.css";
 import { TopBar } from "./TopBar";
-import { useEffect, useState, type CSSProperties } from "react";
+import { GoalModal, RelationsModal } from "./CompanyModals";
+import { errorText } from "../lib/errorText";
+import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { colorFor, initials } from "../lib/agents";
 import type { Project, TaskItem } from "../types";
@@ -10,18 +13,15 @@ const COLUMNS: { id: TaskItem["status"]; label: string }[] = [
   { id: "done", label: "Done" },
 ];
 
-// M10 phase 4a: sticky-note corkboard. Deterministic per-task tilt/color so a card
-// doesn't jump to a different look every refresh — hashed from the task id, not random.
-const NOTE_COLORS = ["#E8C468", "#D9917A", "#9DBB9A", "#8FA8C9"];
-const NOTE_TILTS = ["-2deg", "-1deg", "0deg", "1deg", "2deg", "-1.5deg"];
-function hashCode(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
-}
-function noteStyle(id: string): CSSProperties {
-  const h = hashCode(id);
-  return { "--note-color": NOTE_COLORS[h % NOTE_COLORS.length], "--tilt": NOTE_TILTS[h % NOTE_TILTS.length] } as CSSProperties;
+/** Color on the board means status only: what needs the owner, what moves by itself, and what is finished. */
+function stateOf(t: TaskItem): { id: "you" | "working" | "stopped" | "line" | "done" | "idle"; label: string } {
+  if (t.status === "done") return { id: "done", label: "Done" };
+  if (t.running) return { id: "working", label: "Working…" };
+  if (t.waiting === "owner") return { id: "you", label: "Needs you" };
+  if (/^(Stopped|Paused)/.test(t.note ?? "")) return { id: "stopped", label: t.note!.startsWith("Paused") ? "Paused" : "Stopped" };
+  if (t.waiting === "team") return { id: "line", label: "Team at work" };
+  if (t.queued) return { id: "line", label: "In line" };
+  return { id: "idle", label: t.assigneeAgentId ? "Not started" : "No owner" };
 }
 
 export function TaskBoard() {
@@ -29,18 +29,18 @@ export function TaskBoard() {
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
   const { showView, showToast } = useStore.getState();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [formOpen, setFormOpen] = useState(false);
+  const [open, setOpen] = useState<"task" | "goal" | "team" | null>(null);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
 
   const refresh = () => {
     if (selectedProjectId) void api.listTasks(selectedProjectId).then(setTasks);
   };
   useEffect(refresh, [selectedProjectId]);
-  const anyRunning = tasks.some((t) => t.running);
+  // agents add and move tasks themselves, so keep the open board current
   useEffect(() => {
-    if (!anyRunning) return;
     const id = setInterval(refresh, 1500);
     return () => clearInterval(id);
-  }, [anyRunning, selectedProjectId]);
+  }, [selectedProjectId]);
 
   if (!project) {
     return (
@@ -55,7 +55,7 @@ export function TaskBoard() {
   }
 
   const setStatus = async (t: TaskItem, status: TaskItem["status"]) => {
-    await api.updateTask(project.id, t.id, { status, note: undefined });
+    await api.updateTask(project.id, t.id, { status, note: undefined, queued: false, waiting: undefined, next: undefined });
     refresh();
   };
 
@@ -65,25 +65,129 @@ export function TaskBoard() {
   };
 
   const remove = async (t: TaskItem) => {
-    await api.removeTask(project.id, t.id);
-    refresh();
+    const under = tasks.filter((x) => x.parentId === t.id).length;
+    if (under && !window.confirm(`Remove "${t.title}" and the tasks under it?`)) return;
+    await act(() => api.removeTask(project.id, t.id));
   };
 
-  const defaultChecker = project.agents.find((a) => (a.roleId ?? a.id) === "fact-checker")?.id ?? "";
+  const factChecker = project.agents.find((a) => (a.roleId ?? a.id) === "fact-checker")?.id ?? "";
   const checkerOf = (t: TaskItem) => {
-    const id = t.checkerAgentId ?? defaultChecker;
+    const id = t.checkerAgentId ?? project.agents.find((a) => a.id === t.assigneeAgentId)?.checkerId ?? factChecker;
     return id === t.assigneeAgentId ? "" : id;
   };
 
-  const send = async (t: TaskItem) => {
+  const act = async (action: () => Promise<unknown>, done?: string) => {
     try {
-      await api.updateTask(project.id, t.id, { checkerAgentId: checkerOf(t) });
-      await api.sendTask(project.id, t.id);
-      showToast(`Sent "${t.title}"`);
-    } catch (err) {
-      showToast((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, ""));
-    }
+      await action();
+      if (done) showToast(done);
+    } catch (err) { showToast(errorText(err)); }
     refresh();
+  };
+
+  const send = (t: TaskItem) => act(async () => {
+    await api.updateTask(project.id, t.id, { checkerAgentId: checkerOf(t) });
+    await api.sendTask(project.id, t.id);
+  }, `Sent "${t.title}"`);
+
+  const answer = (t: TaskItem, approve: boolean) => act(async () => {
+    await api.answerTask(project.id, t.id, answers[t.id] ?? "", approve);
+    setAnswers((a) => ({ ...a, [t.id]: "" }));
+  });
+
+  const name = (id?: string) => project.agents.find((a) => a.id === id)?.name;
+
+  const goalOf = (t: TaskItem): TaskItem => {
+    const parent = tasks.find((x) => x.id === t.parentId);
+    return parent ? goalOf(parent) : t;
+  };
+
+  const card = (t: TaskItem) => {
+    const top = goalOf(t);
+    const state = top !== t && !top.planOk && t.queued && !t.running ? { id: "idle", label: "Waits for your approval" } as const : stateOf(t);
+    const agent = project.agents.find((a) => a.id === t.assigneeAgentId);
+    const goal = tasks.find((x) => x.id === t.parentId);
+    const under = tasks.filter((x) => x.parentId === t.id);
+    const finished = under.filter((x) => x.status === "done").length;
+    const stuck = under.filter((x) => ["you", "stopped"].includes(stateOf(x).id)).length;
+    const waitsFor = t.status === "done" ? [] : (t.after ?? []).map((id) => tasks.find((x) => x.id === id)).filter((x) => x && x.status !== "done").map((x) => x!.title);
+    const plan = t.waiting === "owner" && !t.parentId && !t.planOk && under.length > 0;
+    const checker = checkerOf(t);
+    return (
+      <article key={t.id} aria-label={t.title} className={`taskCard is-${state.id}`}>
+        <div className="taskTop">
+          <span className="taskState">{state.label}</span>
+          {under.length > 0 && <span className="taskKind">Goal</span>}
+          <button aria-label={`Remove ${t.title}`} title="Remove" className="taskRemove" onClick={() => void remove(t)}>&times;</button>
+        </div>
+        <h3 className="taskTitle">{t.title}</h3>
+        {goal && <div className="taskGoal">Part of: {goal.title}</div>}
+        {t.description && !under.length && t.description !== t.title && <p className="taskBrief">{t.description}</p>}
+        {under.length > 0 && !plan && (
+          <div className="taskProgress">
+            <progress max={under.length} value={finished} aria-label={`${t.title} progress`} />
+            <span>{finished} of {under.length} tasks done{stuck > 0 && <strong> · {stuck} need{stuck === 1 ? "s" : ""} you</strong>}</span>
+          </div>
+        )}
+        {t.note && !t.running && t.note !== state.label && <div role="status" className="taskNote">{t.note}</div>}
+        {waitsFor.length > 0 && <div className="taskNote">Starts after: {waitsFor.join(", ")}</div>}
+        {!!t.attachments?.length && (
+          <div className="taskFiles">
+            {t.attachments.map((path) => <button key={path} title={path} className="pillBtn" onClick={() => void api.openAttachment(path)}>&#128206; {path.split(/[\\/]/).pop()}</button>)}
+          </div>
+        )}
+        {t.waiting === "owner" && (
+          <div className="taskAnswer">
+            {plan && <ol>{under.map((x) => <li key={x.id}>{x.title} <em>{name(x.assigneeAgentId)}</em></li>)}</ol>}
+            <textarea aria-label={`Answer for ${t.title}`} rows={2} value={answers[t.id] ?? ""} placeholder={plan ? "What should change in the plan?" : "Your answer"} onChange={(e) => setAnswers((a) => ({ ...a, [t.id]: e.target.value }))} />
+            <div className="taskActions">
+              {plan && <button className="pillBtn fillBtn" onClick={() => void answer(t, true)}>approve plan</button>}
+              <button className={`pillBtn${plan ? "" : " fillBtn"}`} disabled={!(answers[t.id] ?? "").trim()} onClick={() => void answer(t, false)}>{plan ? "ask for changes" : "answer"}</button>
+            </div>
+          </div>
+        )}
+        {(t.result || !!t.comments?.length) && (
+          <details className="taskMore" open={t.waiting === "owner" || undefined}>
+            <summary>Result{t.comments?.length ? ` and ${t.comments.length} comment${t.comments.length === 1 ? "" : "s"}` : ""}</summary>
+            {t.result && <div className="taskText">{t.result}</div>}
+            {t.comments?.map((c, i) => <div key={i} className="taskText"><strong>{c.by}:</strong> {c.text}</div>)}
+          </details>
+        )}
+        <details className="taskMore" open={!t.assigneeAgentId || undefined}>
+          <summary>Details</summary>
+          {t.description && <div className="taskText">{t.description}</div>}
+          <label>Owner
+            <select value={t.assigneeAgentId ?? ""} disabled={t.running} onChange={(e) => void setAssignee(t, e.target.value)}>
+              <option value="">Unassigned</option>
+              {project.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>
+          {t.assigneeAgentId && project.agents.length > 1 && (
+            <label>Checked by
+              <select disabled={t.running} value={checker} onChange={(e) => void api.updateTask(project.id, t.id, { checkerAgentId: e.target.value }).then(refresh)}>
+                <option value="">No one</option>
+                {project.agents.filter((a) => a.id !== t.assigneeAgentId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </label>
+          )}
+          {!t.running && (
+            <label>Column
+              <select value={t.status} onChange={(e) => void setStatus(t, e.target.value as TaskItem["status"])}>
+                {COLUMNS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="taskGoal">Created by {t.createdBy}</div>
+        </details>
+        <footer className="taskFoot">
+          {agent ? <span className="monogram mono" aria-hidden="true" style={{ width: 24, height: 24, fontSize: 9.5, background: colorFor(agent.id) }}>{initials(agent.name)}</span> : null}
+          <span className="taskWho">{agent?.name ?? "Unassigned"}{agent && checker && <small>Checker: {name(checker)}</small>}</span>
+          {(t.running || (t.queued && t.waiting !== "owner" && state.id !== "idle")) && <button className="pillBtn" onClick={() => void act(() => api.pauseTask(project.id, t.id))}>pause</button>}
+          {t.assigneeAgentId && !t.running && !t.queued && t.waiting !== "owner" && (
+            <button className={`pillBtn${t.status === "done" ? "" : " fillBtn"}`} onClick={() => void send(t)}>{t.status === "done" ? "run again" : "send"}</button>
+          )}
+        </footer>
+      </article>
+    );
   };
 
   return (
@@ -94,88 +198,27 @@ export function TaskBoard() {
         <span className="rvName">{project.name}</span>
         <span className="dim mono" style={{ fontSize: 10.5 }}>Task board</span>
         <div className="spacer" />
-        <button className="pillBtn fillBtn mono" onClick={() => setFormOpen(true)}>+ task</button>
+        <button className="pillBtn ghostBtn mono" onClick={() => setOpen("team")}>team</button>
+        <button className="pillBtn ghostBtn mono" onClick={() => setOpen("task")}>+ task</button>
+        <button className="pillBtn fillBtn mono" onClick={() => setOpen("goal")}>+ goal</button>
       </header>
-      <div className="corkboard workspaceTaskBoard" style={{ flex: 1, minHeight: 0, display: "flex", gap: 14, padding: 16, overflowX: "auto" }}>
-        {COLUMNS.map((col) => (
-          <div className="taskColumn" key={col.id} style={{ width: 300, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0 }}>
-            <div className="bucketHead corkColHead">
-              <span>{col.label}</span>
-              <span className="n">{tasks.filter((t) => t.status === col.id).length}</span>
-            </div>
-            <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 16, padding: "6px 4px" }}>
-              {tasks.filter((t) => t.status === col.id).map((t) => {
-                const agent = project.agents.find((a) => a.id === t.assigneeAgentId);
-                return (
-                  <div key={t.id} className="stickyNote" style={noteStyle(t.id)}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
-                      <span className="stickyTitle">{t.title}</span>
-                      <button aria-label={`Remove ${t.title}`} className="pillBtn ghostBtn mono" onClick={() => void remove(t)}>&times;</button>
-                    </div>
-                    {t.description && <div className="stickyBody" style={{ fontSize: 11.5, marginTop: 4 }}>{t.description}</div>}
-                    {!!t.attachments?.length && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 6 }}>
-                        {t.attachments.map((path) => (
-                          <span
-                            key={path}
-                            className="mono stickyMeta"
-                            title={path}
-                            style={{ fontSize: 10, border: "1px solid rgba(42,36,32,.3)", borderRadius: 999, padding: "2px 8px", cursor: "pointer" }}
-                            onClick={() => void api.openAttachment(path)}
-                          >
-                            &#128206; {path.split(/[\\/]/).pop()}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
-                      {agent && <div className="monogram mono" style={{ width: 18, height: 18, fontSize: 8.5, background: colorFor(agent.id) }}>{initials(agent.name)}</div>}
-                      <select
-                        className="mono"
-                        style={{ background: "rgba(0,0,0,.06)", color: "#2A2420", border: "1px solid rgba(42,36,32,.3)", borderRadius: 5, fontSize: 10, flex: 1 }}
-                        value={t.assigneeAgentId ?? ""}
-                        disabled={t.running}
-                        onChange={(e) => void setAssignee(t, e.target.value)}
-                      >
-                        <option value="">Unassigned</option>
-                        {project.agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                      </select>
-                    </div>
-                    {t.assigneeAgentId && project.agents.length > 1 && (
-                      <label className="mono stickyMeta" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: 10 }}>
-                        Checked by
-                        <select
-                          className="mono" disabled={t.running}
-                          style={{ background: "rgba(0,0,0,.06)", color: "#2A2420", border: "1px solid rgba(42,36,32,.3)", borderRadius: 5, fontSize: 10, flex: 1 }}
-                          value={checkerOf(t)}
-                          onChange={(e) => void api.updateTask(project.id, t.id, { checkerAgentId: e.target.value }).then(refresh)}
-                        >
-                          <option value="">No one</option>
-                          {project.agents.filter((a) => a.id !== t.assigneeAgentId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                        </select>
-                      </label>
-                    )}
-                    {(t.running || t.note) && <div role="status" className="stickyBody" style={{ fontSize: 11.5, marginTop: 6 }}>{t.running ? "Working…" : t.note}</div>}
-                    <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-                      {!t.running && COLUMNS.filter((c) => c.id !== t.status).map((c) => (
-                        <button key={c.id} className="pillBtn ghostBtn mono" style={{ fontSize: 10 }} onClick={() => void setStatus(t, c.id)}>
-                          &rarr; {c.label}
-                        </button>
-                      ))}
-                      {t.assigneeAgentId && !t.running && (
-                        <button className="pillBtn fillBtn mono" style={{ fontSize: 10 }} onClick={() => void send(t)}>send</button>
-                      )}
-                    </div>
-                    <div className="mono stickyMeta" style={{ fontSize: 9.5, marginTop: 6 }}>{t.createdBy}</div>
-                  </div>
-                );
-              })}
-              {tasks.filter((t) => t.status === col.id).length === 0 && <div className="boardEmpty"><strong>{col.id === "todo" ? "Plan your next task" : col.id === "in_progress" ? "Nothing in progress" : "Completed work lives here"}</strong><p>{col.id === "todo" ? "Capture a clear outcome and choose an owner." : col.id === "in_progress" ? "Move a task here when work begins." : "Move finished tasks here to keep a record."}</p>{col.id === "todo" && <button className="pillBtn" onClick={()=>setFormOpen(true)}>Create a task</button>}</div>}
-            </div>
-          </div>
-        ))}
+      <div className="taskColumns">
+        {COLUMNS.map((col) => {
+          const list = tasks.filter((t) => t.status === col.id);
+          return (
+            <section className="taskColumn" key={col.id} aria-label={col.label}>
+              <h2>{col.label} <span>{list.length}</span></h2>
+              <div className="taskList">
+                {list.map(card)}
+                {list.length === 0 && <div className="boardEmpty"><strong>{col.id === "todo" ? "Plan your next task" : col.id === "in_progress" ? "Nothing in progress" : "Completed work lives here"}</strong><p>{col.id === "todo" ? "Capture a clear outcome and choose an owner." : col.id === "in_progress" ? "Tasks move here when an agent starts them." : "Finished tasks stay here as a record."}</p>{col.id === "todo" && <button className="pillBtn" onClick={() => setOpen("task")}>Create a task</button>}</div>}
+              </div>
+            </section>
+          );
+        })}
       </div>
-      {formOpen && <NewTaskModal project={project} onClose={() => setFormOpen(false)} onCreated={refresh} />}
+      {open === "task" && <NewTaskModal project={project} onClose={() => setOpen(null)} onCreated={refresh} />}
+      {open === "goal" && <GoalModal project={project} onClose={() => { setOpen(null); refresh(); }} />}
+      {open === "team" && <RelationsModal project={project} onClose={() => setOpen(null)} />}
     </div>
   );
 }

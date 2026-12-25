@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useStore } from "../store";
-import type { LoginInfo } from "../types";
+import { errorText } from "../lib/errorText";
+import type { LoginInfo, Project } from "../types";
 import "./Logins.css";
 
 const CLIS = [
@@ -18,19 +19,57 @@ const LABEL = { "signed-in": "Signed in", "signed-out": "Not signed in", "not-in
 function expiryNote(info: LoginInfo | null, id: string): string {
   const at = id === "claude" && info?.cli.claude === "signed-in" ? info.expiresAt.claude : undefined;
   if (!at || Date.parse(at) - Date.now() > 3 * 86_400_000) return "";
+  if (Date.parse(at) <= Date.now()) return "the sign-in has ended";
   return `sign in again before ${new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`;
 }
 
-function useLogins() {
-  const [info, setInfo] = useState<LoginInfo | null>(null);
-  const refresh = useCallback(() => api.listLogins().then(setInfo).catch((err) => useStore.getState().showToast(String(err))), []);
+const CHECK_AGAIN_MS = 10 * 60_000;
+let last: { info: LoginInfo; at: number } | null = null; // every screen has its own top bar; checking starts three programs, so share the answer
+
+function useLogins(always = true) {
+  const [info, setShown] = useState<LoginInfo | null>(last?.info ?? null);
+  const setInfo = useCallback((next: LoginInfo) => { last = { info: next, at: Date.now() }; setShown(next); }, []);
+  const refresh = useCallback(() => api.listLogins().then(setInfo).catch((err) => useStore.getState().showToast(errorText(err))), [setInfo]);
   useEffect(() => {
-    void refresh();
-    const onFocus = () => void refresh(); // coming back from the browser sign-in
+    const stale = () => always || !last || Date.now() - last.at > CHECK_AGAIN_MS;
+    const check = () => { if (stale()) void refresh(); };
+    // coming back from the browser sign-in: a login that needed attention may be fine now
+    const onFocus = () => { if (stale() || CLIS.some((c) => problemWith(last?.info ?? null, c.id))) void refresh(); };
+    check();
+    const timer = setInterval(check, CHECK_AGAIN_MS);
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
+    return () => { clearInterval(timer); window.removeEventListener("focus", onFocus); };
+  }, [refresh, always]);
   return { info, setInfo, refresh };
+}
+
+type CliId = (typeof CLIS)[number]["id"];
+
+/** Why a login needs the owner, or "" when it is fine. */
+function problemWith(info: LoginInfo | null, id: CliId): string {
+  return info?.cli[id] === "signed-out" ? "not signed in" : expiryNote(info, id);
+}
+
+async function signIn(id: CliId) {
+  const { showToast } = useStore.getState();
+  try { await api.startLogin(id); showToast(`Finish signing in to ${CLIS.find((c) => c.id === id)!.name} in the window that opened`); }
+  catch (err) { showToast(errorText(err)); }
+}
+
+/** Shown on every project screen while a login its agents use has ended or ends soon. */
+export function LoginNotice({ project }: { project: Project }) {
+  const { info } = useLogins(false);
+  const used = new Set<string>(project.agents.length ? project.agents.map((a) => a.provider ?? project.backend) : [project.backend]);
+  const list = CLIS.filter((c) => used.has(c.id) && problemWith(info, c.id));
+  if (!list.length) return null;
+  return (
+    <div className="loginNotice" role="status">
+      {list.map((c) => (
+        <div key={c.id}><span><strong>{c.name}:</strong> {problemWith(info, c.id)}. {info?.cli[c.id] === "signed-out" ? "Its agents cannot work until you sign in." : "Its agents stop when the sign-in ends."}</span>
+          <button type="button" className="pillBtn fillBtn" onClick={() => void signIn(c.id)}>sign in to {c.name}</button></div>
+      ))}
+    </div>
+  );
 }
 
 /** One-line summary for the Projects page. */
@@ -39,7 +78,8 @@ export function LoginStrip() {
   return (
     <div className="loginStrip" aria-label="Logins">
       {CLIS.map((c) => (
-        <span key={c.id}><span className={`loginDot ${info?.cli[c.id] ?? ""}`} />{c.name}: {info ? LABEL[info.cli[c.id]].toLowerCase() : "checking…"}{expiryNote(info, c.id) && <strong className="loginWarn"> · {expiryNote(info, c.id)}</strong>}</span>
+        <span key={c.id}><span className={`loginDot ${info?.cli[c.id] ?? ""}`} />{c.name}: {info ? LABEL[info.cli[c.id]].toLowerCase() : "checking…"}{expiryNote(info, c.id) && <strong className="loginWarn"> · {expiryNote(info, c.id)}</strong>}
+          {problemWith(info, c.id) && <button type="button" className={`pillBtn ${expiryNote(info, c.id) ? "fillBtn" : ""}`} aria-label={`Sign in to ${c.name}`} onClick={() => void signIn(c.id)}>{expiryNote(info, c.id) ? "sign in again" : "sign in"}</button>}</span>
       ))}
       <button type="button" className="pillBtn ghostBtn mono" onClick={() => useStore.getState().showView("admin")}>manage logins</button>
     </div>
@@ -53,7 +93,7 @@ export function LoginsCard({ allowed }: { allowed: string[] }) {
   const { showToast } = useStore.getState();
   const attempt = async (work: () => Promise<unknown>, done?: string) => {
     try { await work(); if (done) showToast(done); return true; }
-    catch (err) { showToast((err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']*': (Error: )?/, "")); return false; }
+    catch (err) { showToast(errorText(err)); return false; }
   };
   const off = (id: string) => !allowed.includes(id) && <span className="loginNote">Turned off under “Providers &amp; agents” below</span>;
 
@@ -70,12 +110,12 @@ export function LoginsCard({ allowed }: { allowed: string[] }) {
           return (
             <li key={c.id}>
               <span className={`loginDot ${state ?? ""}`} />
-              <span className="loginName"><strong>{c.name}</strong><span>{c.detail}</span>{expiryNote(info, c.id) && <span className="loginWarn">Ends soon: {expiryNote(info, c.id)}</span>}{off(c.id)}</span>
+              <span className="loginName"><strong>{c.name}</strong><span>{c.detail}</span>{expiryNote(info, c.id) && <span className="loginWarn">{expiryNote(info, c.id).replace(/^./, (x) => x.toUpperCase())}</span>}{off(c.id)}</span>
               <span className="loginState">{state ? LABEL[state] : "Checking…"}</span>
               {state === "not-installed"
                 ? <button type="button" className="pillBtn ghostBtn mono" onClick={() => void attempt(() => api.openLoginInstall(c.id))}>how to install</button>
                 : <button type="button" className={`pillBtn mono ${state === "signed-out" || expiryNote(info, c.id) ? "fillBtn" : "ghostBtn"}`} disabled={!state} aria-label={`${state === "signed-in" ? "Switch account" : "Sign in"} for ${c.name}`}
-                    onClick={() => void attempt(() => api.startLogin(c.id), `Finish signing in to ${c.name} in the window that opened`)}>{state === "signed-in" ? (expiryNote(info, c.id) ? "sign in again" : "switch account") : "sign in"}</button>}
+                    onClick={() => void signIn(c.id)}>{state === "signed-in" ? (expiryNote(info, c.id) ? "sign in again" : "switch account") : "sign in"}</button>}
             </li>
           );
         })}

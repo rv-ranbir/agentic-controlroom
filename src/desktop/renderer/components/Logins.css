@@ -13,3 +13,8 @@
 .loginKeys {margin-top:14px;border-top:1px solid var(--rule);padding-top:14px;}
 .loginKeys summary {cursor:pointer;font-size:13px;color:var(--ink);}
 .loginKeys summary + p {margin-top:10px;}
+.loginStrip .pillBtn {margin-left:8px;}
+.loginNotice {display:grid;gap:6px;padding:8px 0;border-top:1px solid var(--rule);font:13px/1.4 var(--font-body);color:var(--ink);}
+.loginNotice > div {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:6px 6px 6px 12px;border:1px solid var(--signal);border-radius:8px;}
+.loginNotice span {flex:1;min-width:200px;}
+.loginNotice .pillBtn,.loginStrip .pillBtn.fillBtn {padding:5px 13px;font:600 12.5px var(--font-body);}

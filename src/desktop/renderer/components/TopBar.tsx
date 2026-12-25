@@ -1,4 +1,5 @@
 import "./Navigation.css";
+import { LoginNotice } from "./Logins";
 import { CapabilityPanel } from "./CapabilityPanel";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
@@ -74,6 +75,7 @@ export function TopBar() {
           <button type="button" onClick={() => {if(moreRef.current)moreRef.current.open=false;setCapabilitiesOpen(true);}}>capabilities</button>
         </div></details>
       </nav>}
+      {selected && <LoginNotice project={selected} />}
       {open && (
         <div id="projectMenu" ref={menuRef}>
           {projects.length === 0 && <div className="menuEmpty">No projects yet.</div>}

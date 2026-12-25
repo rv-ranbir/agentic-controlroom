@@ -32,7 +32,9 @@ import { createDashboardWindowManager } from './projectDashboardWindow.js';
 import { readProjectIntegration } from '../workflow/projectIntegration.js';
 import { createWorkflowHost } from './workflowHost.js';
 import { createHttpBackend, validCredentialBinding, type ModelConfig, type ProviderId } from '../backend/httpBackend.js';
-import { CHECKED_TASK_RULES, checkedOutcome, checkedTask, checkPassed, type TaskOutcome } from "./taskRuns.js";
+import { replaceFile } from "./replaceFile.js";
+import { BOARD_TOOLS, createBoard, type BoardTask } from "./board.js";
+import { COMPANY_WORKFLOWS } from "./companyWorkflows.js";
 import { workflowUsesAgent } from "../workflow/runtime.js";
 import { installUrl, isCliLogin, loginState, startLogin } from "./logins.js";
 import { describeSharedFiles, saveSharedFile } from "./sharedFiles.js";
@@ -69,6 +71,8 @@ interface AgentRef {
   skillIds?: string[]; // attached skills/*.md files, appended to the system prompt (M7)
   provider?: BackendId; // per-agent effective backend override; falls back to project.backend
   keyEnv?: string; // credential env var name for HTTP providers (openai/anthropic/gemini/ollama)
+  managerId?: string; // the agent it reports to; decides who may hand it work and who answers its questions
+  checkerId?: string; // the agent that checks its board tasks; "" means no one
 }
 
 interface Project {
@@ -101,6 +105,7 @@ interface Category {
 
 interface AdminConfig {
   marketingSeeded?: boolean;
+  companySeeded?: boolean;
   tokenSaving: boolean;
   globalAllowlist: BackendId[];
   categoryAllowlist: Record<string, BackendId[]>; // categoryId -> subset of globalAllowlist
@@ -108,6 +113,11 @@ interface AdminConfig {
 }
 
 const MARKETING_ROLES = ["marketing-lead", "market-researcher", "content-writer", "social-media", "fact-checker"];
+const COMPANY_CATEGORIES = [
+  { label: "Legal", ids: ["legal-lead", "compliance-researcher", "contract-drafter", "legal-reviewer"] },
+  { label: "HR", ids: ["hr-lead", "recruiter", "policy-writer", "hr-reviewer"] },
+  { label: "Media", ids: ["media-producer", "script-writer", "visual-planner"] },
+];
 
 // Seeded once from the M9.1 hardcoded NewAgentModal ROLE_GROUPS, so the accordion the
 // user already knows keeps working unchanged the first time this file is read.
@@ -117,9 +127,11 @@ function defaultAdminConfig(): AdminConfig {
     { label: "Specialists", ids: ["ml-engineer", "data-engineer", "mobile", "ux-writer", "accessibility", "performance", "localization", "playwright"] },
     { label: "Community", ids: ["tech-writer", "sre", "growth", "support-triage"] },
     { label: "Marketing", ids: MARKETING_ROLES },
+    ...COMPANY_CATEGORIES,
   ];
   return {
     marketingSeeded: true,
+    companySeeded: true,
     tokenSaving: false,
     globalAllowlist: [...ALL_BACKENDS],
     categoryAllowlist: {},
@@ -143,6 +155,14 @@ function loadAdminConfig(): AdminConfig {
       config.marketingSeeded = true;
       const seed = defaultAdminConfig().categories.find((c) => c.id === "marketing")!;
       if (!config.categories.some((c) => c.id === seed.id)) config.categories.push({ ...seed, order: config.categories.length });
+      saveAdminConfig(config);
+    }
+    if (!config.companySeeded) {
+      config.companySeeded = true;
+      const wanted = COMPANY_CATEGORIES.map((c) => c.label.toLowerCase());
+      for (const seed of defaultAdminConfig().categories) {
+        if (wanted.includes(seed.id) && !config.categories.some((c) => c.id === seed.id)) config.categories.push({ ...seed, order: config.categories.length });
+      }
       saveAdminConfig(config);
     }
     return { ...config, tokenSaving: config.tokenSaving === true };
@@ -524,20 +544,7 @@ function saveTeams(list: Team[]): void {
 }
 
 // ── Task board (M9): PM/SM creates tasks, assigns to agents ────────
-interface TaskItem {
-  id: string;
-  title: string;
-  description: string;
-  status: "todo" | "in_progress" | "done";
-  assigneeAgentId?: string;
-  createdBy: string; // "pm" | "sm" | "user" | an agent's own name — free text, not a closed set (PM/SM are just agents too)
-  attachments?: string[]; // absolute file paths (screenshots, design files) — evidence attached to the task
-  createdAt: string;
-  sourcePlanningMessageId?: string; // set when this task was promoted from a Planning Board message (M10 phase 3)
-  checkerAgentId?: string; // reviews the result before it counts as done; "" means the user chose no check
-  running?: boolean; // the app is working on it now
-  note?: string; // how the last run ended, in plain words
-}
+type TaskItem = BoardTask;
 
 // ── Planning board (M10 phase 3): freeform per-project idea thread that sits
 // before the Task Board — a message can be promoted into a real task.
@@ -624,61 +631,82 @@ function tasksFile(project: Project): string {
 }
 
 function loadTasks(project: Project): TaskItem[] {
-  try {
-    return JSON.parse(readFileSync(tasksFile(project), "utf8"));
-  } catch {
-    return [];
-  }
+  if (!existsSync(tasksFile(project))) return [];
+  // an unreadable board must not look empty: the next save would erase it
+  try { return JSON.parse(readFileSync(tasksFile(project), "utf8")); }
+  catch { throw new Error(`The task board file of "${project.name}" cannot be read: ${tasksFile(project)}`); }
 }
 
 function saveTasks(project: Project, tasks: TaskItem[]): void {
   mkdirSync(join(project.path, ".agentic-controlroom"), { recursive: true });
-  writeFileSync(tasksFile(project), JSON.stringify(tasks, null, 2));
+  replaceFile(tasksFile(project), JSON.stringify(tasks, null, 2));
 }
 
-function patchTask(project: Project, id: string, patch: Partial<TaskItem>): void {
-  const tasks = loadTasks(project);
-  const task = tasks.find((t) => t.id === id);
-  if (!task) return; // removed from the board while it ran
-  Object.assign(task, patch);
-  saveTasks(project, tasks);
+function projectById(id: string): Project {
+  const project = loadProjects().find((p) => p.id === id);
+  if (!project) throw new Error("Project not found");
+  return project;
 }
 
-function recoverInterruptedTasks(): void {
-  for (const project of loadProjects()) {
-    for (const t of loadTasks(project)) if (t.running) patchTask(project, t.id, { running: false, status: "todo", note: "Stopped: the app closed before it finished" });
+const board = createBoard({
+  load: (id) => loadTasks(projectById(id)),
+  save: (id, tasks) => saveTasks(projectById(id), tasks),
+  agents: (id) => {
+    const agents = projectById(id).agents ?? [];
+    const known = (ref?: string) => (agents.some((a) => a.id === ref) ? ref : undefined); // a lead or checker may have been archived
+    return agents.map((a) => ({ id: a.id, name: a.name, managerId: known(a.managerId), checkerId: known(a.checkerId), worktreePath: a.worktreePath }));
+  },
+  busy: (id) => [...running].some((k) => k === id || k.startsWith(`${id}:`)),
+  run: async (id, agentId, prompt, task) => {
+    const project = projectById(id), agent = project.agents!.find((a) => a.id === agentId)!;
+    const files = shareWith(project, agent, task.attachments ?? []);
+    return sendToAgent(project, agent, files ? `${prompt}\n\n${files}` : prompt, task.title);
+  },
+  cancel: (id, agentId) => { projectHarness(projectById(id)).cancelAgent(agentId); },
+  notify: (id, text) => {
+    if (!Notification.isSupported() || win?.isFocused()) return;
+    const n = new Notification({ title: `Agentic Control Room: ${projectById(id).name}`, body: text });
+    n.on("click", () => { win?.show(); win?.focus(); });
+    n.show();
+  },
+});
+
+/** Add a workflow's missing agents and connect them. Agents already in the project keep relations the owner set. */
+function addCompanyTeam(projectId: string, workflowId: string): AgentRef {
+  const workflow = COMPANY_WORKFLOWS.find((w) => w.id === workflowId);
+  if (!workflow) throw new Error("Unknown company workflow");
+  const projects = loadProjects();
+  const project = projects.find((p) => p.id === projectId);
+  if (!project) throw new Error("Project not found");
+  project.agents ??= [];
+  const names = new Map(listRoles().map((r) => [r.id, r.name]));
+  const byRole = new Map<string, AgentRef>();
+  for (const { role } of workflow.members) {
+    let agent = project.agents.find((a) => (a.roleId ?? a.id) === role);
+    if (!agent) {
+      const taken = project.archivedAgents?.some((a) => a.id === role);
+      agent = { id: taken ? `${role}-${randomUUID().slice(0, 8)}` : role, roleId: role, name: names.get(role) ?? role };
+      project.agents.push(agent);
+    }
+    byRole.set(role, agent);
   }
+  for (const m of workflow.members) {
+    const agent = byRole.get(m.role)!;
+    if (m.reportsTo && !agent.managerId && !leadsTo(project.agents, byRole.get(m.reportsTo)!.id, agent.id)) agent.managerId = byRole.get(m.reportsTo)!.id;
+    if (m.checkedBy && agent.checkerId === undefined) agent.checkerId = byRole.get(m.checkedBy)!.id;
+  }
+  saveProjects(projects);
+  return byRole.get(workflow.members[0].role)!;
 }
 
-/** Start a board task and move it by what really happened. */
-function runTask(project: Project, id: string): void {
-  const task = loadTasks(project).find((t) => t.id === id);
-  if (!task) throw new Error("Task not found");
-  if (task.running) throw new Error("This task is already running.");
-  const agent = project.agents?.find((a) => a.id === task.assigneeAgentId);
-  if (!agent) throw new Error("Pick an assignee first");
-  const checker = task.checkerAgentId && task.checkerAgentId !== agent.id ? project.agents?.find((a) => a.id === task.checkerAgentId) : undefined;
-  if (task.checkerAgentId && task.checkerAgentId !== agent.id && !checker) throw new Error("The agent chosen to check this task was removed. Choose another.");
-  if (checker && checker.worktreePath !== agent.worktreePath) throw new Error(`${checker.name} works in a different copy of the project, so it cannot see ${agent.name}'s files. Choose another checker, or "No one".`);
-  const busy = checker ? [...running].some((k) => k === project.id || k.startsWith(`${project.id}:`)) : running.has(project.id) || running.has(`${project.id}:${agent.id}`);
-  if (busy) throw new Error(checker ? "Agents in this project are still working. Send it when they finish." : `${agent.name} is still working. Send it when it finishes.`);
-  const text = [`[Task] ${task.title}`, task.description, shareWith(project, agent, task.attachments ?? [])].filter(Boolean).join("\n\n");
-  const finish = (outcome: TaskOutcome) => patchTask(project, id, { ...outcome, running: false });
-  const started: Partial<TaskItem> = { status: "in_progress", running: true, note: undefined };
-  if (!checker) {
-    patchTask(project, id, started);
-    void sendToAgent(project, agent, text).then(finish, (err) => finish({ status: "todo", note: `Stopped: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300) }));
-    return;
+/** Whether `from` is, or reports directly or indirectly to, `target`. */
+function leadsTo(agents: AgentRef[], from: string, target: string): boolean {
+  const seen = new Set<string>();
+  for (let id: string | undefined = from; id && !seen.has(id); id = agents.find((a) => a.id === id)?.managerId) {
+    if (id === target) return true;
+    seen.add(id);
   }
-  patchTask(project, id, started);
-  workflowHost.start(project, `${text}\n\n${CHECKED_TASK_RULES}`, false, {
-    definition: checkedTask(task.title, agent.id, checker.id),
-    prepareAgent: ({ step, context, input }) => {
-      const review = step.id === "fix-findings" ? context.latest("step-output", "check-work")?.data : undefined;
-      return checkPassed(review) ? { prompt: input, skipReason: "The check passed" } : { prompt: input };
-    },
-    onFinish: (run, error) => finish(run ? checkedOutcome(run, checker.name) : { status: "todo", note: `Stopped: ${error}`.slice(0, 300) }),
-  }).catch((err) => finish({ status: "todo", note: `Stopped: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300) }));
+  return false;
 }
 
 // ── File IDE (M9): sandboxed browse/edit/save under the project root ──
@@ -1271,6 +1299,7 @@ function capabilityService(project:Project,agent?:AgentRef,surface?:'planning') 
   readSkill:id=>{if(!/^[A-Za-z0-9_-]+$/.test(id))throw new Error('Invalid skill id');const path=realpathSync(join(skillsDir,id+'.md'));const rel=relative(realpathSync(skillsDir),path);if(rel.startsWith('..')||rel.includes(':')||statSync(path).size>65536)throw new Error('Invalid skill file');return readFileSync(path,'utf8');},
   nativeMcp:cli?{status:'provider-managed-unverified',servers:[],note:'Native MCP is managed by the selected CLI and its configuration/flags. The app cannot enumerate its live tools. Use the provider tool discovery; do not assume a connection is active.'}:undefined,
   projectTools,
+  board:agent&&surface!=='planning'?{tools:BOARD_TOOLS,execute:(name,args)=>board.tool(project.id,agent.id,name,args)}:undefined,
   onPublish:v=>{const name=agent?.name??v.agentId;wiredLog(project).post(v.agentId,name,v.summary,{artifactId:v.artifactId,viewId:v.viewId,revision:v.revision,previousArtifactId:v.previousArtifactId,rawReply:JSON.stringify({viewId:v.viewId,revision:v.revision})});if(surface==='planning')postPlanningMessage(project,{authorId:v.agentId,authorName:name,text:v.summary,artifactId:v.artifactId,viewId:v.viewId,revision:v.revision});}
  });
 }
@@ -1307,7 +1336,7 @@ function makeBackend(project:Project,agent:AgentRef,surface?:'planning',scope?:R
     event:(kind,metadata)=>harness.journal.append({eventId:randomUUID(),scope:execution,kind,metadata}),
     summarize:manifest=>summarizeContext(project,agent,execution,handle.signal,manifest)});
    return await call(withCapabilities(backend,{signal:handle.signal,catalogue:service.catalogue,
-    execute:(role,tool,args)=>harness.tool(execution,tool,()=>service.execute(role,tool,args),handle.signal),
+    maxToolCalls:8,execute:(role,tool,args)=>harness.tool(execution,tool,()=>service.execute(role,tool,args),handle.signal),
     tokenSaving:loadAdminConfig().tokenSaving,retainedSession:['claude','cursor','codex'].includes(provider)}));
   } finally {handle.finish();}
  }
@@ -1393,14 +1422,16 @@ const workflowHost = createWorkflowHost({
 
 // ── direct message to one agent ────────────────────────────────
 
-async function sendToAgent(project: Project, agent: AgentRef, prompt: string): Promise<TaskOutcome> {
+/** `task` is the board task's title: its prompt is complete by itself, so the chat history is left out. */
+async function sendToAgent(project: Project, agent: AgentRef, prompt: string, task?: string): Promise<{ reply?: string; error?: string }> {
   const key = `${project.id}:${agent.id}`;
   if (running.has(project.id)) throw new Error("This project has agents already working.");
   if (running.has(key)) throw new Error(`${agent.name} is still working.`);
   running.add(key);
   quotaNotified.delete(key);
   const log = wiredLog(project);
-  log.post("user", "user", `@${agent.name} ${prompt}`);
+  if (task === undefined) log.post("user", "user", `@${agent.name} ${prompt}`);
+  else log.post("orchestrator", "Board", `${agent.name} is on the task "${task}"`);
   log.agentState(agent.id, "working");
   log.status(`${agent.name} is working…`);
   try {
@@ -1417,7 +1448,7 @@ async function sendToAgent(project: Project, agent: AgentRef, prompt: string): P
       .tail(20)
       .map((m) => `[${m.role}] ${m.message}`)
       .join("\n\n");
-    const fullPrompt = `Chatroom so far:\n${tail}\n\nThe user is addressing you directly:\n${prompt}`;
+    const fullPrompt = task !== undefined ? prompt : `Chatroom so far:\n${tail}\n\nThe user is addressing you directly:\n${prompt}`;
     const backend = makeBackend(project, agent);
     const onLine = (line: string) => { log.activity(agent.id, line); checkQuota(project, agent, line); };
     const onProcess = (child: ChildProcess) => runningProcs.set(key, child);
@@ -1436,15 +1467,14 @@ async function sendToAgent(project: Project, agent: AgentRef, prompt: string): P
     }
     log.post(agent.id, agent.name, reply);
     checkQuota(project, agent, reply);
-    const asks = isQuestionLike(reply);
-    log.agentState(agent.id, asks ? "needs" : "done");
-    return asks ? { status: "in_progress", note: `${agent.name} is waiting for your answer` } : { status: "done", note: "Finished without a check" };
+    log.agentState(agent.id, task === undefined && isQuestionLike(reply) ? "needs" : "done"); // the board decides who answers a task's question
+    return { reply };
   } catch (err) {
     postError(project, err, agent.id);
     const message = err instanceof Error ? err.message : String(err);
     checkQuota(project, agent, message);
     log.agentState(agent.id, "idle");
-    return { status: "todo", note: `Stopped: ${message}`.slice(0, 300) };
+    return { error: message };
   } finally {
     running.delete(key);
     runningProcs.delete(key);
@@ -1942,7 +1972,7 @@ app.whenReady().then(() => {
   });
 
   registerHandler("teams:list", () => [
-    { id: "builtin-marketing", name: "Marketing team", members: MARKETING_ROLES.map((refId) => ({ source: "role", refId })), createdAt: "", builtin: true },
+    ...COMPANY_WORKFLOWS.map((w) => ({ id: w.id, name: w.name, summary: w.summary, members: w.members.map((m) => ({ source: "role", refId: m.role })), createdAt: "", builtin: true })),
     ...loadTeams(),
   ]);
   registerHandler("teams:add", (_e, { name, members }: { name: string; members: TeamMember[] }) => {
@@ -2033,11 +2063,38 @@ app.whenReady().then(() => {
   });
   registerHandler("attachments:open", (_e, path: string) => shell.openPath(path));
 
-  recoverInterruptedTasks();
+  for (const p of loadProjects()) { try { board.recover(p.id); } catch (error) { recordError("board.recover", error, { projectId: p.id }); } }
+  // picks the board up again after a chat, meeting or workflow kept the project busy
+  setInterval(() => { for (const p of loadProjects()) void board.tick(p.id).catch((error) => recordError("board.tick", error, { projectId: p.id })); }, 3000);
+  registerHandler("company:addTeam", (_e, { projectId, workflowId }: { projectId: string; workflowId: string }) => { addCompanyTeam(projectId, workflowId); });
+  registerHandler("company:start", (_e, { projectId, workflowId, leadId, goal }: { projectId: string; workflowId?: string; leadId?: string; goal: string }) => {
+    if (typeof goal !== "string" || !goal.trim() || goal.length > 10000) throw new Error("Write the goal in at most 10,000 characters.");
+    const lead = workflowId ? addCompanyTeam(projectId, workflowId) : projectById(projectId).agents?.find((a) => a.id === leadId);
+    if (!lead) throw new Error("Choose who leads.");
+    const project = projectById(projectId), workflow = COMPANY_WORKFLOWS.find((w) => w.id === workflowId);
+    const title = goal.trim().split("\n")[0];
+    const task: TaskItem = {
+      id: randomUUID(), title: title.length > 80 ? `${title.slice(0, 79)}…` : title, status: "todo", createdBy: "Owner", createdAt: new Date().toISOString(),
+      description: workflow ? `${goal.trim()}\n\nUsual order of work, adapt it to the goal:\n${workflow.steps.map((s) => `- ${s}`).join("\n")}\nEach result is checked by a reviewer automatically, so do not create checking tasks.` : goal.trim(),
+      assigneeAgentId: lead.id, checkerAgentId: "",
+    };
+    saveTasks(project, [...loadTasks(project), task]);
+    board.send(projectId, task.id);
+  });
+  registerHandler("agents:setRelations", (_e, { projectId, agentId, managerId, checkerId }: { projectId: string; agentId: string; managerId?: string; checkerId: string }) => {
+    const projects = loadProjects(), p = projects.find((x) => x.id === projectId), agent = p?.agents?.find((a) => a.id === agentId);
+    if (!p || !agent) throw new Error("Unknown agent");
+    for (const ref of [managerId, checkerId]) if (ref && !p.agents!.some((a) => a.id === ref)) throw new Error("Unknown agent");
+    if (managerId && leadsTo(p.agents!, managerId, agentId)) throw new Error(`${agent.name} already leads that agent.`);
+    if (checkerId === agentId) throw new Error("An agent cannot check its own work.");
+    agent.managerId = managerId || undefined;
+    agent.checkerId = checkerId;
+    saveProjects(projects);
+  });
+  registerHandler("tasks:answer", (_e, { projectId, id, text, approve }: { projectId: string; id: string; text: string; approve: boolean }) => board.answer(projectId, id, text, approve));
+  registerHandler("tasks:pause", (_e, { projectId, id }: { projectId: string; id: string }) => board.pause(projectId, id));
   registerHandler("tasks:send", (_e, { projectId, id }: { projectId: string; id: string }) => {
-    const project = loadProjects().find((p) => p.id === projectId);
-    if (!project) throw new Error("Project not found");
-    runTask(project, id);
+    board.send(projectId, id);
   });
   registerHandler("tasks:list", (_e, projectId: string) => {
     const project = loadProjects().find((p) => p.id === projectId);
@@ -2063,9 +2120,7 @@ app.whenReady().then(() => {
     return tasks[idx];
   });
   registerHandler("tasks:remove", (_e, { projectId, id }: { projectId: string; id: string }) => {
-    const project = loadProjects().find((p) => p.id === projectId);
-    if (!project) return;
-    saveTasks(project, loadTasks(project).filter((t) => t.id !== id));
+    board.remove(projectId, id);
   });
 
   registerHandler("planning:list", (_e, projectId: string) => {
