@@ -14,6 +14,7 @@ export interface CapabilityOptions {
  provider:string;
  nativeMcp?:{status:string;servers:string[];note:string};
  projectTools?:string[];
+ board?:{tools:unknown[];execute(name:string,args:Record<string,unknown>):unknown};
  onPublish?(entry:{agentId:string;title:string;summary:string;artifactId:string;viewId:string;revision:number;previousArtifactId?:string}):void;
 }
 interface ViewRecord {id:string;owner:string;revision:number;title:string;artifactId:string;dataArtifactId:string;previousArtifactId?:string}
@@ -29,12 +30,13 @@ export function createCapabilityService(options:CapabilityOptions){
  const within=(path:string)=>{const rel=relative(root,realpathSync(path));if(!rel||isAbsolute(rel)||rel==='..'||rel.startsWith('..\\')||rel.startsWith('../'))throw new Error('Capability storage outside project');};
  const dir=join(root,'.agentic-controlroom','views');if(existsSync(dir))within(dir);mkdirSync(dir,{recursive:true});within(dir);
  function catalogue(role:RoleConfig){
-  const result={version:1,agentId:role.id,provider:options.provider,tools:TOOL_GUIDE,skills:[{id:VISUAL_SKILL_ID,name:'Visual design, charts and experiment results',attached:false},...options.skills().filter(s=>s.id!==VISUAL_SKILL_ID).slice(0,99)],mcp:options.nativeMcp??{status:'not-exposed',servers:[],note:'No MCP connection is exposed by the app for this provider. Do not assume tools from another app are available.'},projectWorkflowTools:(options.projectTools??[]).map(name=>({name,availability:'workflow-step-only'})),visuals:{inline:true,appTabs:true,browser:true,formats:['self-contained HTML','CSS','SVG','canvas','inline JavaScript'],network:false},limits:{toolCallsPerTurn:4}};
+  const result={version:1,agentId:role.id,provider:options.provider,tools:[...TOOL_GUIDE,...(options.board?.tools??[])],skills:[{id:VISUAL_SKILL_ID,name:'Visual design, charts and experiment results',attached:false},...options.skills().filter(s=>s.id!==VISUAL_SKILL_ID).slice(0,99)],mcp:options.nativeMcp??{status:'not-exposed',servers:[],note:'No MCP connection is exposed by the app for this provider. Do not assume tools from another app are available.'},projectWorkflowTools:(options.projectTools??[]).map(name=>({name,availability:'workflow-step-only'})),visuals:{inline:true,appTabs:true,browser:true,formats:['self-contained HTML','CSS','SVG','canvas','inline JavaScript'],network:false},limits:{toolCallsPerTurn:8}};
   return result;
  }
  function checkRole(role:RoleConfig){if(!/^[A-Za-z0-9_-]{1,100}$/.test(role.id))throw new Error('Invalid agent id');}
  async function execute(role:RoleConfig,tool:string,args:Record<string,unknown>):Promise<unknown>{
   checkRole(role);if(tool==='list_capabilities')return catalogue(role);
+  if(options.board&&tool.startsWith('board_'))return options.board.execute(tool,args);
   if(tool==='read_skill'){
    if(args.id===VISUAL_SKILL_ID)return {id:VISUAL_SKILL_ID,content:VISUAL_SKILL};
    if(typeof args.id!=='string'||!options.skills().some(s=>s.id===args.id))throw new Error('Unknown skill');

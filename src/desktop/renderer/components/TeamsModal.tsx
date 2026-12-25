@@ -45,7 +45,8 @@ export function TeamsModal({ onClose }: { onClose: () => void }) {
     if (!selectedProjectId) return;
     setBusy(true);
     try {
-      for (const m of team.members) {
+      if (team.builtin) await api.addCompanyTeam(selectedProjectId, team.id);
+      else for (const m of team.members) {
         if (m.source === "role") {
           await addAgent(selectedProjectId, m.refId, undefined, undefined, false);
         } else {
@@ -86,7 +87,7 @@ export function TeamsModal({ onClose }: { onClose: () => void }) {
               <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 11px", background: "var(--paper)", border: "1px solid var(--rule)", borderRadius: 8 }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ font: "600 12.5px/1.3 var(--font-body)", color: "var(--ink)" }}>{t.name}</div>
-                  <div className="dim mono" style={{ fontSize: 10.5 }}>{t.members.length} agent{t.members.length === 1 ? "" : "s"}</div>
+                  <div className="dim mono" style={{ fontSize: 10.5 }}>{t.members.length} agent{t.members.length === 1 ? "" : "s"}{t.summary && ` · ${t.summary}`}</div>
                 </div>
                 {!t.builtin && <button className="pillBtn ghostBtn mono" style={{ fontSize: 10 }} onClick={() => void removeTeam(t.id)}>remove</button>}
                 <button className="pillBtn fillBtn mono" style={{ fontSize: 10 }} disabled={busy} onClick={() => void addTeamToProject(t)}>add to project</button>

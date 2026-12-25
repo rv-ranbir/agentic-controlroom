@@ -15,6 +15,8 @@ export interface AgentRef {
   skillIds?: string[];
   provider?: Project["backend"];
   keyEnv?: string;
+  managerId?: string;
+  checkerId?: string;
 }
 
 export interface Project {
@@ -64,6 +66,7 @@ export interface LoginInfo { cli: Record<"claude" | "codex" | "cursor", LoginSta
 
 export interface Team {
   builtin?: boolean;
+  summary?: string;
   id: string;
   name: string;
   members: TeamMember[];
@@ -83,20 +86,7 @@ export interface AdminConfig {
   categories: Category[];
 }
 
-export interface TaskItem {
-  id: string;
-  title: string;
-  description: string;
-  status: "todo" | "in_progress" | "done";
-  assigneeAgentId?: string;
-  createdBy: string;
-  attachments?: string[];
-  createdAt: string;
-  sourcePlanningMessageId?: string;
-  checkerAgentId?: string;
-  running?: boolean;
-  note?: string;
-}
+export type TaskItem = import("../board").BoardTask;
 
 export interface PlanningMessage {
   viewId?: string;
@@ -206,6 +196,11 @@ export interface DesktopApi {
   setCategoryMembers(categoryId: string, members: TeamMember[]): Promise<AdminConfig>;
   startMeeting(projectId: string, agentIds: string[], topic: string, rounds: number): Promise<void>;
   startDebate(projectId: string, analystIds: string[], managerId: string, topic: string, maxRounds: number): Promise<void>;
+  answerTask(projectId: string, id: string, text: string, approve: boolean): Promise<void>;
+  pauseTask(projectId: string, id: string): Promise<void>;
+  addCompanyTeam(projectId: string, workflowId: string): Promise<void>;
+  startGoal(projectId: string, goal: string, by: { workflowId?: string; leadId?: string }): Promise<void>;
+  setRelations(projectId: string, agentId: string, managerId: string | undefined, checkerId: string): Promise<void>;
   sendTask(projectId: string, id: string): Promise<void>;
   listTasks(projectId: string): Promise<TaskItem[]>;
   createTask(projectId: string, title: string, description: string, assigneeAgentId: string | undefined, createdBy: TaskItem["createdBy"], attachments?: string[], sourcePlanningMessageId?: string): Promise<TaskItem>;

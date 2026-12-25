@@ -453,6 +453,7 @@ api.onEvent((e: RoomEvent) => {
     }
     case "status":
       if (e.text) s.showToast(String(e.text));
+      else if (s.toast.endsWith("is working…")) useStore.setState({ toast: "" }); // the work it announced has ended
       break;
     case "agentState": {
       const agentId = String(e.agentId);
