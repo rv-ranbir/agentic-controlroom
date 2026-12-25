@@ -56,33 +56,37 @@ async function signIn(id: CliId) {
   catch (err) { showToast(errorText(err)); }
 }
 
+/** One login: its state, and a button when it needs the owner. Same shape everywhere, so any number of them lines up. */
+function LoginTile({ cli, info, effect }: { cli: (typeof CLIS)[number]; info: LoginInfo | null; effect?: boolean }) {
+  const state = info?.cli[cli.id], ends = expiryNote(info, cli.id);
+  const text = ends || (state ? LABEL[state] : "Checking…");
+  return (
+    <li className={`loginTile ${ends || (effect && problemWith(info, cli.id)) ? "needsYou" : ""}`}>
+      <span className={`loginDot ${state ?? ""}`} />
+      <span className="loginTileText"><strong>{cli.name}</strong><span>{text.replace(/^./, (x) => x.toUpperCase())}</span>
+        {effect && <small>{state === "signed-out" ? "Its agents cannot work" : "Its agents stop after that"}</small>}</span>
+      {problemWith(info, cli.id) && <button type="button" className={`pillBtn ${ends || effect ? "fillBtn" : ""}`} aria-label={`Sign in to ${cli.name}`} onClick={() => void signIn(cli.id)}>sign in</button>}
+    </li>
+  );
+}
+
 /** Shown on every project screen while a login its agents use has ended or ends soon. */
 export function LoginNotice({ project }: { project: Project }) {
   const { info } = useLogins(false);
   const used = new Set<string>(project.agents.length ? project.agents.map((a) => a.provider ?? project.backend) : [project.backend]);
   const list = CLIS.filter((c) => used.has(c.id) && problemWith(info, c.id));
   if (!list.length) return null;
-  return (
-    <div className="loginNotice" role="status">
-      {list.map((c) => (
-        <div key={c.id}><span><strong>{c.name}:</strong> {problemWith(info, c.id)}. {info?.cli[c.id] === "signed-out" ? "Its agents cannot work until you sign in." : "Its agents stop when the sign-in ends."}</span>
-          <button type="button" className="pillBtn fillBtn" onClick={() => void signIn(c.id)}>sign in to {c.name}</button></div>
-      ))}
-    </div>
-  );
+  return <div className="loginNotice" role="status"><ul className="loginTiles">{list.map((c) => <LoginTile key={c.id} cli={c} info={info} effect />)}</ul></div>;
 }
 
-/** One-line summary for the Projects page. */
+/** All logins, for the Projects page. */
 export function LoginStrip() {
   const { info } = useLogins();
   return (
-    <div className="loginStrip" aria-label="Logins">
-      {CLIS.map((c) => (
-        <span key={c.id}><span className={`loginDot ${info?.cli[c.id] ?? ""}`} />{c.name}: {info ? LABEL[info.cli[c.id]].toLowerCase() : "checking…"}{expiryNote(info, c.id) && <strong className="loginWarn"> · {expiryNote(info, c.id)}</strong>}
-          {problemWith(info, c.id) && <button type="button" className={`pillBtn ${expiryNote(info, c.id) ? "fillBtn" : ""}`} aria-label={`Sign in to ${c.name}`} onClick={() => void signIn(c.id)}>{expiryNote(info, c.id) ? "sign in again" : "sign in"}</button>}</span>
-      ))}
-      <button type="button" className="pillBtn ghostBtn mono" onClick={() => useStore.getState().showView("admin")}>manage logins</button>
-    </div>
+    <section className="loginStrip" aria-label="Logins">
+      <div className="loginStripHead"><h2>Logins</h2><button type="button" className="pillBtn ghostBtn" onClick={() => useStore.getState().showView("admin")}>manage logins</button></div>
+      <ul className="loginTiles">{CLIS.map((c) => <LoginTile key={c.id} cli={c} info={info} />)}</ul>
+    </section>
   );
 }
 

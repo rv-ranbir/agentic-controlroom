@@ -1,4 +1,3 @@
-.loginStrip {display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:0 0 18px;font-size:12.5px;color:var(--ink-70);}
 .loginDot {display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--rule);margin-right:7px;flex-shrink:0;}
 .loginDot.signed-in {background:var(--live);}
 .loginsCard {margin-bottom:22px;}
@@ -7,14 +6,24 @@
 .loginRows .loginDot {margin-right:0;}
 .loginName {flex:1;min-width:180px;display:flex;flex-direction:column;gap:2px;font-size:14px;color:var(--ink);}
 .loginName span {font-size:12px;color:var(--ink-70);}
-.loginStrip .loginWarn,.loginName .loginWarn {color:var(--signal);}
+.loginName .loginWarn {color:var(--signal);}
 .loginState {font-size:12.5px;color:var(--ink-70);}
 .loginRows .fInput {width:220px;}
 .loginKeys {margin-top:14px;border-top:1px solid var(--rule);padding-top:14px;}
 .loginKeys summary {cursor:pointer;font-size:13px;color:var(--ink);}
 .loginKeys summary + p {margin-top:10px;}
-.loginStrip .pillBtn {margin-left:8px;}
-.loginNotice {display:grid;gap:6px;padding:8px 0;border-top:1px solid var(--rule);font:13px/1.4 var(--font-body);color:var(--ink);}
-.loginNotice > div {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:6px 6px 6px 12px;border:1px solid var(--signal);border-radius:8px;}
-.loginNotice span {flex:1;min-width:200px;}
-.loginNotice .pillBtn,.loginStrip .pillBtn.fillBtn {padding:5px 13px;font:600 12.5px var(--font-body);}
+.loginStrip {margin:0 0 22px;}
+.loginStripHead {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;}
+.loginStripHead h2 {margin:0;font:600 14px var(--font-body);color:var(--ink);}
+.loginStripHead .pillBtn {font:500 12.5px var(--font-body);}
+.loginTiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:8px;margin:0;padding:0;list-style:none;}
+.loginTile {display:flex;align-items:center;gap:10px;min-width:0;padding:9px 10px 9px 12px;border:1px solid var(--rule);border-radius:8px;font:13px/1.4 var(--font-body);color:var(--ink);}
+.loginTile.needsYou {border-color:var(--signal);}
+.loginTile .loginDot {margin-right:0;}
+.loginTile.needsYou .loginDot {background:var(--signal);}
+.loginTileText {flex:1;min-width:0;display:grid;}
+.loginTileText span,.loginTileText small {font-size:12.5px;color:var(--ink-70);}
+.loginTile.needsYou .loginTileText span {color:var(--signal);font-weight:600;}
+.loginTile .pillBtn {flex-shrink:0;padding:5px 13px;font:600 12.5px var(--font-body);}
+.loginNotice {padding:8px 0;border-top:1px solid var(--rule);}
+.loginNotice .loginTile {padding-block:6px;}
