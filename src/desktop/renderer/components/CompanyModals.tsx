@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "../store";
 import { errorText } from "../lib/errorText";
+import type { AllowedStep } from "../../approvals";
 import type { Project, Team } from "../types";
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -69,6 +70,9 @@ export function GoalModal({ project, onClose }: { project: Project; onClose: () 
 /** Who reports to whom, and who checks whose work. */
 export function RelationsModal({ project, onClose }: { project: Project; onClose: () => void }) {
   const { refreshProjects, showToast } = useStore.getState();
+  const [allowed, setAllowed] = useState<AllowedStep[]>([]);
+  const loadAllowed = () => api.allowedSteps(project.id).then(setAllowed);
+  useEffect(() => { void loadAllowed(); }, [project.id]);
   const save = async (id: string, managerId: string | undefined, checkerId: string) => {
     try { await api.setRelations(project.id, id, managerId, checkerId); await refreshProjects(); }
     catch (err) { showToast(errorText(err)); }
@@ -93,6 +97,11 @@ export function RelationsModal({ project, onClose }: { project: Project; onClose
           </tr>
         ))}</tbody>
       </table>}
+      {allowed.length > 0 && <section className="allowedSteps">
+        <h4>Commands you always allow here</h4>
+        <ul>{allowed.map((a) => <li key={a.tool + a.command}><code>{a.command}</code>
+          <button className="pillBtn" aria-label={`Stop allowing ${a.command}`} onClick={() => void api.forgetStep(project.id, a.tool, a.command).then(loadAllowed)}>ask again</button></li>)}</ul>
+      </section>}
     </Dialog>
   );
 }

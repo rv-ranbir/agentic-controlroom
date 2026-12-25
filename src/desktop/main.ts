@@ -32,6 +32,7 @@ import { createDashboardWindowManager } from './projectDashboardWindow.js';
 import { readProjectIntegration } from '../workflow/projectIntegration.js';
 import { createWorkflowHost } from './workflowHost.js';
 import { createHttpBackend, validCredentialBinding, type ModelConfig, type ProviderId } from '../backend/httpBackend.js';
+import { createApprovals, type StepAnswer } from "./approvals.js";
 import { replaceFile } from "./replaceFile.js";
 import { BOARD_TOOLS, createBoard, type BoardTask } from "./board.js";
 import { COMPANY_WORKFLOWS } from "./companyWorkflows.js";
@@ -43,6 +44,8 @@ import { OfficePresenceRegistry } from './officePresence.js';
 // Keep diagnostics local; never record request arguments or complete provider streams.
 const recordError = (source: string, error: unknown, context?: ErrorContext) =>
   createErrorLog(appErrorLogPath(app.getPath('appData'), app.getPath('userData')))(source, error, context);
+// the terminal that started the app may close first; losing its log output must not crash the app
+for (const out of [process.stdout, process.stderr]) out.on('error', () => {});
 process.on('uncaughtExceptionMonitor', error => recordError('main.uncaughtException', error));
 process.on('warning', warning => recordError('main.warning', warning));
 app.on('web-contents-created', (_event, contents) => {
@@ -1262,7 +1265,15 @@ function notifyNeedsInput(project: Project, agentId: string): void {
   n.show();
 }
 
-function createProviderBackend(project: Project, agent?: AgentRef): AgentBackend {
+const allowedStepsFile = () => join(app.getPath("userData"), "allowed-steps.json"); // not in the project, where agents could edit it
+const approvals = createApprovals({
+  load: () => { try { return JSON.parse(readFileSync(allowedStepsFile(), "utf8")); } catch { return []; } },
+  save: (list) => replaceFile(allowedStepsFile(), JSON.stringify(list, null, 2)),
+  notify: (projectId, agentId) => { const p = loadProjects().find((x) => x.id === projectId); if (p) notifyNeedsInput(p, agentId); },
+});
+
+/** `mayAsk` is for runs the owner can see and answer; others refuse steps that need permission. */
+function createProviderBackend(project: Project, agent?: AgentRef, mayAsk = false): AgentBackend {
   assertBackendAllowed(project, agent);
   const provider = effectiveProvider(project, agent);
   const env = { ...process.env, ...resolveAccountEnv(defaultAccountId(provider)), ...resolveSecretsEnv(project.id), ...resolveAccountEnv(project.activeAccountId) } as Record<string, string>;
@@ -1287,7 +1298,7 @@ function createProviderBackend(project: Project, agent?: AgentRef): AgentBackend
   if (provider === "codex") { const bin = resolveCodexBinary(); assertAllowedBin(bin); return new CodexCliBackend({...opts, bin}); }
   if (provider === "openrouter") return new OpenRouterBackend(opts);
   assertAllowedBin(provider === "claude" ? (process.env.CLAUDE_BIN ?? "claude") : (process.env.CURSOR_AGENT_BIN ?? "cursor-agent"));
-  return provider === "claude" ? new ClaudeCliBackend(opts) : new CursorCliBackend(opts);
+  return provider === "claude" ? new ClaudeCliBackend({ ...opts, onAsk: mayAsk && agent ? (request, signal) => approvals.ask(project.id, agent.id, request, signal) : undefined }) : new CursorCliBackend(opts);
 }
 
 function capabilityService(project:Project,agent?:AgentRef,surface?:'planning') {
@@ -1329,7 +1340,7 @@ function makeBackend(project:Project,agent:AgentRef,surface?:'planning',scope?:R
   const execution=scope??createRunScope(project.id,agent.id),harness=projectHarness(project),handle=harness.begin(execution,signal);
   try {
    const model=agent.model||project.model||'';
-   const tracked=harness.backend(createProviderBackend(project,agent),execution,provider,model,handle.signal);
+   const tracked=harness.backend(createProviderBackend(project,agent,true),execution,provider,model,handle.signal);
    const backend=withContextSession(tracked,{projectId:project.id,directory:project.path,
     key:JSON.stringify([agent.id,provider,model,surface??'room',scope?.taskId??'direct']),
     retainedSession:['claude','cursor','codex'].includes(provider),
@@ -2092,6 +2103,10 @@ app.whenReady().then(() => {
     saveProjects(projects);
   });
   registerHandler("tasks:answer", (_e, { projectId, id, text, approve }: { projectId: string; id: string; text: string; approve: boolean }) => board.answer(projectId, id, text, approve));
+  registerHandler("steps:list", (_e, projectId: string) => approvals.list(projectId));
+  registerHandler("steps:answer", (_e, { projectId, id, answer }: { projectId: string; id: string; answer: StepAnswer }) => approvals.answer(projectId, id, answer));
+  registerHandler("steps:allowed", (_e, projectId: string) => approvals.allowed(projectId));
+  registerHandler("steps:forget", (_e, { projectId, tool, command }: { projectId: string; tool: string; command: string }) => approvals.forget(projectId, tool, command));
   registerHandler("tasks:pause", (_e, { projectId, id }: { projectId: string; id: string }) => board.pause(projectId, id));
   registerHandler("tasks:send", (_e, { projectId, id }: { projectId: string; id: string }) => {
     board.send(projectId, id);

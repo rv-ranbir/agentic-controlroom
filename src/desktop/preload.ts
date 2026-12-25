@@ -77,6 +77,10 @@ contextBridge.exposeInMainWorld("api", {
     ipcRenderer.invoke("room:meeting", { projectId, agentIds, topic, rounds }),
   startDebate: (projectId: string, analystIds: string[], managerId: string, topic: string, maxRounds: number) =>
     ipcRenderer.invoke("room:debate", { projectId, analystIds, managerId, topic, maxRounds }),
+  listSteps: (projectId: string) => ipcRenderer.invoke("steps:list", projectId),
+  answerStep: (projectId: string, id: string, answer: string) => ipcRenderer.invoke("steps:answer", { projectId, id, answer }),
+  allowedSteps: (projectId: string) => ipcRenderer.invoke("steps:allowed", projectId),
+  forgetStep: (projectId: string, tool: string, command: string) => ipcRenderer.invoke("steps:forget", { projectId, tool, command }),
   answerTask: (projectId: string, id: string, text: string, approve: boolean) => ipcRenderer.invoke("tasks:answer", { projectId, id, text, approve }),
   pauseTask: (projectId: string, id: string) => ipcRenderer.invoke("tasks:pause", { projectId, id }),
   addCompanyTeam: (projectId: string, workflowId: string) => ipcRenderer.invoke("company:addTeam", { projectId, workflowId }),

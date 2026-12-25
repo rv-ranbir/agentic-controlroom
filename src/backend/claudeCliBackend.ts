@@ -1,5 +1,6 @@
 import {cliUsage} from '../harness/usage.js';
 import { spawn } from "node:child_process";
+import type { Writable } from "node:stream";
 import type { AgentBackend, OnLine, OnProcess, RoleConfig, StartResult } from "./agentBackend.js";
 import { lineCollector, parseAgentOutput } from "./cursorCliBackend.js";
 
@@ -16,7 +17,12 @@ export function claudeResult(output:string):StartResult {
   return {sessionId:sessionId??'',reply,usage};
 }
 
+/** A step Claude may not take by itself. */
+export interface StepRequest { tool: string; input: Record<string, unknown>; reason?: string }
+
 export interface ClaudeCliOptions {
+  /** Asked when Claude needs permission; it waits for the answer. Without this, such steps are refused. The signal ends when the run does. */
+  onAsk?: (request: StepRequest, signal: AbortSignal) => Promise<boolean>;
   bin?: string;
   model?: string;
   cwd?: string;
@@ -48,6 +54,7 @@ export class ClaudeCliBackend implements AgentBackend {
   private permissionMode: string;
   private extraArgs: string[];
   private env?: Record<string, string>;
+  private onAsk?: ClaudeCliOptions["onAsk"];
 
   constructor(opts: ClaudeCliOptions = {}) {
     this.bin = opts.bin ?? process.env.CLAUDE_BIN ?? "claude";
@@ -56,6 +63,7 @@ export class ClaudeCliBackend implements AgentBackend {
     this.permissionMode = opts.permissionMode ?? "acceptEdits";
     this.extraArgs = opts.extraArgs ?? [];
     this.env = opts.env;
+    this.onAsk = opts.onAsk;
   }
 
   private exec(args: string[], stdin: string, onLine?: OnLine, onProcess?: OnProcess): Promise<string> {
@@ -71,7 +79,9 @@ export class ClaudeCliBackend implements AgentBackend {
         env: this.env,
       });
       onProcess?.(child);
-      const out = lineCollector(onLine);
+      const live = !!this.onAsk && !!onLine; // the input stays open so permission questions can be answered
+      const ended = new AbortController();
+      const out = lineCollector(live ? (line) => { if (!this.control(line, child.stdin, ended.signal)) onLine!(line); } : onLine);
       let stderr = "";
       child.stdout.on("data", (d) => out.push(String(d)));
       child.stderr.on("data", (d) => (stderr += d));
@@ -83,16 +93,39 @@ export class ClaudeCliBackend implements AgentBackend {
         ),
       );
       child.on("close", (code) => {
+        ended.abort();
         if (code === 0) resolve(out.done());
         else reject(Object.assign(new Error(`${this.bin} exited with code ${code}: ${stderr.trim().slice(0, 500)}`),{usage:cliUsage("claude",out.done())}));
       });
-      child.stdin.write(stdin);
-      child.stdin.end();
+      child.stdin.on("error", () => {}); // it exited early; "close" reports why
+      if (live) child.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: stdin }, parent_tool_use_id: null, session_id: "" }) + "\n");
+      else child.stdin.end(stdin);
     });
+  }
+
+  /** Handle a line meant for the app, not the activity log. Closes the input once Claude has its result. */
+  private control(line: string, stdin: Writable, signal: AbortSignal): boolean {
+    let e: { type?: string; request_id?: string; request?: { subtype?: string; tool_name?: string; input?: Record<string, unknown>; decision_reason?: string } };
+    try { e = JSON.parse(line); } catch { return false; }
+    if (e?.type === "result") stdin.end();
+    if (e?.type !== "control_request" || !e.request) return false;
+    const { subtype, tool_name: tool = "", input = {}, decision_reason: reason } = e.request;
+    const reply = (response: object) => { if (!signal.aborted) stdin.write(JSON.stringify({ type: "control_response", response: { request_id: e.request_id, ...response } }) + "\n"); };
+    const refuse = (message: string) => reply({ subtype: "success", response: { behavior: "deny", message } });
+    if (subtype !== "can_use_tool") reply({ subtype: "error", error: "Not supported by this app" });
+    else if (tool === "AskUserQuestion" || tool === "ExitPlanMode") refuse("Nobody can answer this here. Put the question or plan in your final reply.");
+    else {
+      this.onAsk!({ tool, input, reason }, signal).then(
+        (allow) => (allow ? reply({ subtype: "success", response: { behavior: "allow", updatedInput: input } }) : refuse("The owner did not allow this step. Do not try to reach the same result another way. Continue without it, or say what is missing.")),
+        () => refuse("The owner could not be asked."),
+      );
+    }
+    return true;
   }
 
   private baseArgs(streaming: boolean): string[] {
     const args = ["-p", "--output-format", streaming ? "stream-json" : "json", "--permission-mode", this.permissionMode];
+    if (streaming && this.onAsk) args.push("--input-format", "stream-json", "--permission-prompt-tool", "stdio");
     if (streaming) args.push("--verbose"); // claude requires --verbose with stream-json in -p mode
     if (this.model) args.push("--model", this.model);
     args.push(...webToolArgs(this.extraArgs), ...this.extraArgs);

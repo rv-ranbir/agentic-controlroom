@@ -30,10 +30,13 @@ export function TaskBoard() {
   const { showView, showToast } = useStore.getState();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [open, setOpen] = useState<"task" | "goal" | "team" | null>(null);
+  const [asking, setAsking] = useState<string[]>([]); // agents waiting for permission
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
   const refresh = () => {
-    if (selectedProjectId) void api.listTasks(selectedProjectId).then(setTasks);
+    if (!selectedProjectId) return;
+    void api.listTasks(selectedProjectId).then(setTasks);
+    void api.listSteps(selectedProjectId).then((list) => setAsking(list.map((s) => s.agentId)));
   };
   useEffect(refresh, [selectedProjectId]);
   // agents add and move tasks themselves, so keep the open board current
@@ -103,7 +106,10 @@ export function TaskBoard() {
 
   const card = (t: TaskItem) => {
     const top = goalOf(t);
-    const state = top !== t && !top.planOk && t.queued && !t.running ? { id: "idle", label: "Waits for your approval" } as const : stateOf(t);
+    const doer = t.next === "check" ? t.checkerAgentId : t.next === "ask-lead" ? tasks.find((x) => x.id === t.parentId)?.assigneeAgentId : t.assigneeAgentId;
+    const wantsStep = !!t.running && !!doer && asking.includes(doer);
+    const state = top !== t && !top.planOk && t.queued && !t.running ? { id: "idle", label: "Waits for your approval" } as const
+      : wantsStep ? { id: "you", label: "Needs you" } as const : stateOf(t);
     const agent = project.agents.find((a) => a.id === t.assigneeAgentId);
     const goal = tasks.find((x) => x.id === t.parentId);
     const under = tasks.filter((x) => x.parentId === t.id);
@@ -128,6 +134,7 @@ export function TaskBoard() {
             <span>{finished} of {under.length} tasks done{stuck > 0 && <strong> · {stuck} need{stuck === 1 ? "s" : ""} you</strong>}</span>
           </div>
         )}
+        {wantsStep && <div role="status" className="taskNote">{name(doer)} asks to run a step. Answer at the top of this page.</div>}
         {t.note && !t.running && t.note !== state.label && <div role="status" className="taskNote">{t.note}</div>}
         {waitsFor.length > 0 && <div className="taskNote">Starts after: {waitsFor.join(", ")}</div>}
         {!!t.attachments?.length && (
