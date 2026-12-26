@@ -2108,8 +2108,8 @@ app.whenReady().then(() => {
   registerHandler("steps:allowed", (_e, projectId: string) => approvals.allowed(projectId));
   registerHandler("steps:forget", (_e, { projectId, tool, command }: { projectId: string; tool: string; command: string }) => approvals.forget(projectId, tool, command));
   registerHandler("tasks:pause", (_e, { projectId, id }: { projectId: string; id: string }) => board.pause(projectId, id));
-  registerHandler("tasks:send", (_e, { projectId, id }: { projectId: string; id: string }) => {
-    board.send(projectId, id);
+  registerHandler("tasks:send", (_e, { projectId, id, change }: { projectId: string; id: string; change?: string }) => {
+    board.send(projectId, id, change);
   });
   registerHandler("tasks:list", (_e, projectId: string) => {
     const project = loadProjects().find((p) => p.id === projectId);

@@ -205,7 +205,7 @@ export interface DesktopApi {
   addCompanyTeam(projectId: string, workflowId: string): Promise<void>;
   startGoal(projectId: string, goal: string, by: { workflowId?: string; leadId?: string }): Promise<void>;
   setRelations(projectId: string, agentId: string, managerId: string | undefined, checkerId: string): Promise<void>;
-  sendTask(projectId: string, id: string): Promise<void>;
+  sendTask(projectId: string, id: string, change?: string): Promise<void>;
   listTasks(projectId: string): Promise<TaskItem[]>;
   createTask(projectId: string, title: string, description: string, assigneeAgentId: string | undefined, createdBy: TaskItem["createdBy"], attachments?: string[], sourcePlanningMessageId?: string): Promise<TaskItem>;
   pickAttachment(): Promise<string | null>;

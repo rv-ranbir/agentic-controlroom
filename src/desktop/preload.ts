@@ -86,7 +86,7 @@ contextBridge.exposeInMainWorld("api", {
   addCompanyTeam: (projectId: string, workflowId: string) => ipcRenderer.invoke("company:addTeam", { projectId, workflowId }),
   startGoal: (projectId: string, goal: string, by: { workflowId?: string; leadId?: string }) => ipcRenderer.invoke("company:start", { projectId, goal, ...by }),
   setRelations: (projectId: string, agentId: string, managerId: string | undefined, checkerId: string) => ipcRenderer.invoke("agents:setRelations", { projectId, agentId, managerId, checkerId }),
-  sendTask: (projectId: string, id: string) => ipcRenderer.invoke("tasks:send", { projectId, id }),
+  sendTask: (projectId: string, id: string, change?: string) => ipcRenderer.invoke("tasks:send", { projectId, id, change }),
   listTasks: (projectId: string) => ipcRenderer.invoke("tasks:list", projectId),
   createTask: (projectId: string, title: string, description: string, assigneeAgentId: string | undefined, createdBy: string, attachments?: string[], sourcePlanningMessageId?: string) =>
     ipcRenderer.invoke("tasks:create", { projectId, title, description, assigneeAgentId, createdBy, attachments, sourcePlanningMessageId }),

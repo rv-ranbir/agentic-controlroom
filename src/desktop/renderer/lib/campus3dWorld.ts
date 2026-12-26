@@ -18,7 +18,8 @@ export const TEAM_COLORS = ["#4f8f8b", "#c9764f", "#7a6bb0", "#c19a3d", "#5a83b8
 export interface Seat extends Point { rotation: number; room: string }
 export interface Desk { seat: Seat; chair: THREE.Group; screen: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; runner: THREE.Mesh; canvas: HTMLCanvasElement }
 
-const paint = (color: string, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+/** Plain matte colours are baked into the shape, so everything painted is one draw however many colours it has. */
+export const paint = (color: string) => { const m = new THREE.MeshLambertMaterial({ color }); m.userData.flat = true; return m; };
 
 function woodTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas"); c.width = c.height = 1024;
@@ -27,11 +28,11 @@ function woodTexture(): THREE.CanvasTexture {
   for (let row = 0; row < 8; row++) {
     let x = -rand() * 300;
     while (x < 1024) {
-      const w = 260 + rand() * 260;
-      g.fillStyle = `hsl(${28 + rand() * 5} ${31 + rand() * 7}% ${58 + rand() * 8}%)`; g.fillRect(x, row * 128, w, 128);
-      g.strokeStyle = "rgba(96,62,32,.10)";
+      const w = 420 + rand() * 420;
+      g.fillStyle = `hsl(${31 + rand() * 3} ${17 + rand() * 4}% ${64 + rand() * 4}%)`; g.fillRect(x, row * 128, w, 128);
+      g.strokeStyle = "rgba(96,72,48,.07)";
       for (let i = 0; i < 9; i++) { const y = row * 128 + rand() * 128; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + w * 0.3, y + 5, x + w * 0.6, y - 5, x + w, y); g.stroke(); }
-      g.fillStyle = "rgba(70,45,25,.35)"; g.fillRect(x, row * 128, 2, 128); g.fillRect(x, row * 128, w, 2);
+      g.fillStyle = "rgba(70,52,36,.22)"; g.fillRect(x, row * 128, 2, 128); g.fillRect(x, row * 128, w, 2);
       x += w;
     }
   }
@@ -41,16 +42,16 @@ function woodTexture(): THREE.CanvasTexture {
 
 export function createMaterials(pulse: Pulse) {
   const wood = woodTexture(); wood.repeat.set(0.16, 0.16);
-  const glass = new THREE.MeshStandardMaterial({ color: "#cfe6e6", transparent: true, opacity: 0.17, roughness: 0.05, metalness: 0.1, depthWrite: false });
+  const glass = new THREE.MeshLambertMaterial({ color: "#dfe9e8", transparent: true, opacity: 0.16, depthWrite: false });
   glass.userData.noShadow = true;
-  const glow = (color: string) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.4, roughness: 0.5 });
+  const glow = (color: string) => new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.4 });
   const M = {
-    floor: new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.55, clearcoat: 0.45, clearcoatRoughness: 0.22 }),
-    wall: paint("#ece4d6", 0.92), wallCap: paint("#d9cfc0", 0.8), trim: paint("#3a3f42", 0.45, 0.4), glass,
-    oak: paint("#c49a6c", 0.6), oakDark: paint("#7b573a", 0.65), white: paint("#f7f5f0", 0.5), dark: paint("#2b2f33", 0.5, 0.2),
-    chair: paint("#3f4a52", 0.75), sofa: paint("#d8937a", 0.95), cushion: paint("#f0c9a8", 0.95), leaf: paint("#4e8455", 0.85), leafLight: paint("#79a865", 0.85),
-    pot: paint("#e9e2d6", 0.7), soil: paint("#4a3a2e", 1), rugA: paint("#b8c8c2", 1), rugB: paint("#d9c7a6", 1), rugC: paint("#b9aecb", 1),
-    red: paint("#cf6a55", 0.7), blue: paint("#5b87ad", 0.7), yellow: paint("#e0b354", 0.7), green: paint("#6f9d72", 0.7),
+    floor: new THREE.MeshLambertMaterial({ map: wood }),
+    wall: paint("#e4e0d8"), wallCap: paint("#55534f"), trim: paint("#45494b"), glass,
+    oak: paint("#b39878"), oakDark: paint("#5d4534"), white: paint("#ebe8e1"), dark: paint("#3a3e41"),
+    chair: paint("#4a5156"), sofa: paint("#8a6a52"), cushion: paint("#a98a6d"), leaf: paint("#50664f"), leafLight: paint("#6b7d60"),
+    pot: paint("#c9c3b8"), soil: paint("#41352c"), rugA: paint("#9aa5a3"), rugB: paint("#b5a78f"), rugC: paint("#98929c"),
+    red: paint("#8d5f52"), blue: paint("#566a78"), yellow: paint("#a08a62"), green: paint("#65776a"),
     lamp: glow("#ffd9a0"), window: glow("#cfe9f7"), led: glow("#7fe0c0"),
   };
   blinking(M.led, pulse);
@@ -58,12 +59,24 @@ export function createMaterials(pulse: Pulse) {
 }
 export type Materials = ReturnType<typeof createMaterials>;
 
-/** Bakes parts into one mesh per material, so a whole office is only a few dozen draws. */
+/** A soft dark patch, used where furniture meets the floor. */
+let softTexture: THREE.CanvasTexture | undefined;
+function soft(): THREE.CanvasTexture {
+  if (softTexture) return softTexture;
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d")!, image = g.createImageData(64, 64);
+  const fade = (v: number) => THREE.MathUtils.smoothstep(Math.min(v, 63 - v) / 20, 0, 1);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) image.data[(y * 64 + x) * 4 + 3] = 255 * fade(x) * fade(y);
+  g.putImageData(image, 0, 0);
+  return (softTexture = new THREE.CanvasTexture(c));
+}
+
+/** Bakes parts together: one mesh for everything painted, one for each special material, one for the soft shading on the floor. */
 export class Builder {
   readonly obstacles: Obstacle[] = [];
   readonly seats: Seat[] = [];
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private frame = new THREE.Matrix4();
+  private readonly flat = new THREE.MeshLambertMaterial({ vertexColors: true });
 
   at(x: number, z: number, turn: number, draw: () => void): void {
     const outer = this.frame.clone();
@@ -73,14 +86,21 @@ export class Builder {
   }
   put(m: THREE.Material, geometry: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): void {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    if (m.userData.flat) { // corners near the floor get less light; painted in, so it costs nothing to draw
+      const color = (m as THREE.MeshLambertMaterial).color, count = g.attributes.position.count, colors = new Float32Array(count * 3), at = g.attributes.position;
+      g.computeBoundingBox(); const thin = g.boundingBox!.max.y + y < 0.08;
+      for (let i = 0; i < count; i++) { const k = thin ? 1 : 0.76 + 0.24 * Math.min(1, Math.max(0, at.getY(i) + y) / 0.7); colors.set([color.r * k, color.g * k, color.b * k], i * 3); }
+      g.setAttribute("color", new THREE.BufferAttribute(colors, 3)); g.deleteAttribute("uv");
+    }
     g.clearGroups();
     g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z)).applyMatrix4(this.frame);
-    this.parts.set(m, [...(this.parts.get(m) ?? []), g]);
+    const key = m.userData.flat ? this.flat : m, list = this.parts.get(key);
+    if (list) list.push(g); else this.parts.set(key, [g]);
   }
   box(m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, radius = 0.04, turn = 0): void {
-    this.put(m, new RoundedBoxGeometry(w, h, d, 2, Math.min(radius, w / 2.01, h / 2.01, d / 2.01)), x, y, z, 0, turn);
+    this.put(m, radius < 0.045 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, Math.min(radius, w / 2.01, h / 2.01, d / 2.01)), x, y, z, 0, turn);
   }
-  tube(m: THREE.Material, x: number, y: number, z: number, top: number, bottom: number, h: number, sides = 20): void {
+  tube(m: THREE.Material, x: number, y: number, z: number, top: number, bottom: number, h: number, sides = 14): void {
     this.put(m, new THREE.CylinderGeometry(top, bottom, h, sides), x, y, z);
   }
   /** Marks floor that nobody may walk over. */
@@ -101,31 +121,33 @@ export class Builder {
       mesh.castShadow = !material.userData.noShadow; mesh.receiveShadow = !material.userData.noShadow;
       group.add(mesh);
     }
+    const patches = this.obstacles.map((o) => new THREE.PlaneGeometry(o.maxX - o.minX + 0.7, o.maxZ - o.minZ + 0.7).rotateX(-Math.PI / 2).translate((o.minX + o.maxX) / 2, 0.036, (o.minZ + o.maxZ) / 2));
+    if (patches.length) { const m = new THREE.Mesh(mergeGeometries(patches), new THREE.MeshBasicMaterial({ color: "#1d140d", map: soft(), transparent: true, opacity: 0.3, depthWrite: false })); patches.forEach((g) => g.dispose()); m.renderOrder = -1; group.add(m); }
     return group;
   }
 }
 
-function chair(b: Builder, seatMat: THREE.Material, M: Materials): void {
+export function chair(b: Builder, seatMat: THREE.Material, M: Materials): void {
   b.box(seatMat, 0, 0.5, 0, 0.56, 0.12, 0.54, 0.06);
   b.box(seatMat, 0, 0.9, -0.27, 0.52, 0.6, 0.09, 0.05);
   b.tube(M.trim, 0, 0.28, 0, 0.04, 0.04, 0.36, 10);
-  for (let i = 0; i < 5; i++) b.at(0, 0, (i * Math.PI * 2) / 5, () => { b.box(M.trim, 0, 0.09, 0.15, 0.05, 0.04, 0.3, 0.015); b.put(M.dark, new THREE.SphereGeometry(0.045, 8, 6), 0, 0.045, 0.29); });
+  for (let i = 0; i < 5; i++) b.at(0, 0, (i * Math.PI * 2) / 5, () => { b.box(M.trim, 0, 0.09, 0.15, 0.05, 0.04, 0.3, 0.015); b.put(M.dark, new THREE.BoxGeometry(0.07, 0.08, 0.07), 0, 0.045, 0.29); });
 }
 
-function plant(b: Builder, M: Materials, x: number, z: number, size = 1): void {
+export function plant(b: Builder, M: Materials, x: number, z: number, size = 1): void {
   b.at(x, z, x * 3 + z, () => {
     b.tube(M.pot, 0, 0.26 * size, 0, 0.3 * size, 0.22 * size, 0.52 * size);
     b.tube(M.soil, 0, 0.52 * size, 0, 0.26 * size, 0.26 * size, 0.02);
-    for (let i = 0; i < 11; i++) {
-      const a = i * 2.4, lean = 0.25 + (i % 4) * 0.17, h = (1.05 - (i % 4) * 0.12) * size;
-      const leaf = new THREE.SphereGeometry(1, 8, 8).scale(0.1 * size, h / 2, 0.035 * size).translate(0, h / 2, 0);
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.4, lean = 0.12 + (i % 5) * 0.16, h = (1.25 - (i % 5) * 0.13) * size;
+      const leaf = new THREE.SphereGeometry(1, 5, 5).scale(0.075 * size, h / 2, 0.02 * size).translate(0, h / 2, 0);
       b.put(i % 3 ? M.leaf : M.leafLight, leaf, 0, 0.5 * size, 0, Math.cos(a) * lean, a, Math.sin(a) * lean);
     }
   });
   b.block(x, z, 0.55 * size, 0.55 * size);
 }
 
-function sofa(b: Builder, M: Materials, x: number, z: number, turn: number, width = 2.6): void {
+export function sofa(b: Builder, M: Materials, x: number, z: number, turn: number, width = 2.6): void {
   b.at(x, z, turn, () => {
     b.box(M.sofa, 0, 0.3, 0, width, 0.36, 0.9, 0.12);
     b.box(M.sofa, 0, 0.66, -0.36, width, 0.62, 0.24, 0.11);
@@ -135,9 +157,9 @@ function sofa(b: Builder, M: Materials, x: number, z: number, turn: number, widt
   });
 }
 
-function floorLamp(b: Builder, M: Materials, x: number, z: number): void {
+export function floorLamp(b: Builder, M: Materials, x: number, z: number): void {
   b.tube(M.trim, x, 0.02, z, 0.2, 0.22, 0.04); b.tube(M.trim, x, 0.85, z, 0.02, 0.02, 1.7, 8);
-  b.put(M.lamp, new THREE.SphereGeometry(0.2, 18, 12), x, 1.78, z);
+  b.put(M.lamp, new THREE.CylinderGeometry(0.15, 0.22, 0.3, 14), x, 1.78, z);
   b.block(x, z, 0.3, 0.3);
 }
 
@@ -148,7 +170,7 @@ function sessionRoom(b: Builder, M: Materials, room: (typeof CAMPUS_ROOMS)[numbe
   b.at(room.x, room.z, 0, () => {
     b.box({ meeting: M.rugA, planning: M.rugB, debate: M.rugC }[kind], 0, 0.012, 0.1, t.w + 2.6, 0.024, 4.2, 0.01);
     if (kind === "debate") b.box(M.oakDark, 0, 0.86, 0.1, t.w, 0.1, 1.5, 0.05);
-    else b.put(M.oak, new THREE.CylinderGeometry(1, 1, 0.09, 48).scale(t.w / 2, 1, 0.8), 0, 0.86, 0.1);
+    else b.put(M.oak, new THREE.CylinderGeometry(1, 1, 0.06, 32).scale(t.w / 2, 1, 0.8), 0, 0.86, 0.1);
     for (const s of [-1, 1]) b.box(M.trim, s * t.w * 0.28, 0.42, 0.1, 0.12, 0.82, 0.7, 0.03);
     b.block(0, 0.1, t.w, 1.5);
     for (const side of [-1, 1]) for (let i = 0; i < t.seats; i++) {
@@ -170,18 +192,28 @@ function sessionRoom(b: Builder, M: Materials, room: (typeof CAMPUS_ROOMS)[numbe
   });
 }
 
+export interface Floor { root: THREE.Group; obstacles: Obstacle[]; desks: Map<string, Desk> }
+/** One place the engine can show. `spots` is where people stand when a room has no free chair, `corners` what the camera must fit. */
+export interface Place {
+  root: THREE.Group; obstacles: Obstacle[]; seats: Seat[];
+  tags: { label: string; at: [number, number, number]; from?: [number, number, number]; to?: [number, number, number] }[]; // from, to: the close view a click on the name gives
+  spots: Record<string, Point & { face: number }>; idle: Point;
+  corners: [number, number, number][]; lamps: [number, number][]; lampPower?: number; // a small room needs less
+  desks(teams: DeskPlan[]): Floor;
+}
+
 /** The building itself. Desks are separate because they follow the team. */
-export function buildOffice(M: Materials): { root: THREE.Group; obstacles: Obstacle[]; seats: Seat[] } {
+export function buildOffice(M: Materials): Place {
   const b = new Builder();
-  b.box(M.wallCap, 0, -0.23, 0, 28.75, 0.24, 19.75, 0.03);
+  b.box(M.trim, 0, -0.17, 0, 28.5, 0.1, 19.5);
   const floor = new THREE.BoxGeometry(28.4, 0.12, 19.4);
   const pos = floor.attributes.position, uv = floor.attributes.uv;
   for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i), pos.getZ(i));
   b.put(M.floor, floor, 0, -0.06, 0);
   // solid walls at the back and left; front and right stay open so the camera can see in
   b.box(M.wall, 0, 1.55, -9.55, 28.6, 3.1, 0.24); b.box(M.wall, -14.2, 1.55, 0, 0.24, 3.1, 19.3);
-  b.box(M.wallCap, 0, 3.13, -9.55, 28.75, 0.08, 0.34, 0.02); b.box(M.wallCap, -14.2, 3.13, 0, 0.34, 0.08, 19.4, 0.02);
-  b.box(M.oak, 0, 0.09, -9.41, 28.2, 0.18, 0.05, 0.01); b.box(M.oak, -14.06, 0.09, 0, 0.05, 0.18, 19.1, 0.01);
+  b.box(M.wallCap, 0, 3.115, -9.55, 28.64, 0.03, 0.26); b.box(M.wallCap, -14.2, 3.115, 0, 0.26, 0.03, 19.34);
+  b.box(M.wallCap, 0, 0.05, -9.41, 28.2, 0.1, 0.03); b.box(M.wallCap, -14.06, 0.05, 0, 0.03, 0.1, 19.1);
   b.block(0, -9.55, 28.6, 0.24); b.block(-14.2, 0, 0.24, 19.3);
   // tall windows on the left wall, either side of the gallery
   for (const z of [-6.4, 7.7]) { b.box(M.trim, -14.06, 1.75, z, 0.08, 2, 2.4, 0.02); for (const s of [-1, 1]) b.box(M.window, -14.02, 1.75, z + s * 0.57, 0.05, 1.8, 1.06, 0.01); }
@@ -209,7 +241,7 @@ export function buildOffice(M: Materials): { root: THREE.Group; obstacles: Obsta
   }
   b.block(12.25, -0.9, 2.8, 0.8);
   // front: lounge and coffee bar
-  b.put(M.rugA, new THREE.CylinderGeometry(2.5, 2.5, 0.024, 64), -4.4, 0.012, 7.5);
+  b.put(M.rugA, new THREE.CylinderGeometry(2.5, 2.5, 0.024, 40), -4.4, 0.012, 7.5);
   sofa(b, M, -4.4, 6.35, 0); sofa(b, M, -6.5, 7.6, Math.PI / 2, 1.5);
   b.tube(M.oak, -4.3, 0.4, 7.7, 0.62, 0.62, 0.07, 40); b.tube(M.trim, -4.3, 0.2, 7.7, 0.06, 0.2, 0.38); b.block(-4.3, 7.7, 1.2, 1.2);
   b.box(M.red, -4.45, 0.46, 7.6, 0.34, 0.05, 0.24, 0.01, 0.4); b.tube(M.white, -4.05, 0.49, 7.85, 0.06, 0.05, 0.1);
@@ -226,26 +258,50 @@ export function buildOffice(M: Materials): { root: THREE.Group; obstacles: Obsta
     const hit = new THREE.Mesh(new THREE.PlaneGeometry(room.w, room.d), new THREE.MeshBasicMaterial({ visible: false }));
     hit.rotation.x = -Math.PI / 2; hit.position.set(room.x, 0.03, room.z); hit.userData.room = room.kind; root.add(hit);
   }
-  return { root, obstacles: b.obstacles, seats: b.seats };
+  const back = (kind: string) => kind === "meeting" || kind === "planning" || kind === "debate";
+  return {
+    root, obstacles: b.obstacles, seats: b.seats, idle: { x: 0, z: 5.4 },
+    tags: CAMPUS_ROOMS.map((r) => ({ label: r.label, at: back(r.kind) ? [r.x, 3.35, r.z - 2.9] : r.kind === "results" ? [-14, 3.35, r.z] : [r.x, 2.3, -0.9] })),
+    spots: Object.fromEntries(CAMPUS_ROOMS.map((r) => [r.kind, { x: r.x, z: r.z + 2.3, face: 0.4 }])),
+    corners: [[-14.4, 3.6, -9.7], [14.4, 3.6, -9.7], [-14.4, 0, 9.9], [14.4, 0, 9.9], [-14.4, 3.6, 9]],
+    lamps: [[-6.5, -5.8], [6.5, -5.8], [-4.5, 2.6], [5.5, 2.6]],
+    desks: (teams) => buildDesks(M, teams),
+  };
 }
 
 function floorText(text: string, color: string): THREE.Mesh {
   const c = document.createElement("canvas"); c.width = 1024; c.height = 128;
   const g = c.getContext("2d")!; g.font = "700 84px Figtree, system-ui"; g.fillStyle = color; g.textBaseline = "middle"; g.letterSpacing = "6px"; g.fillText(text.toUpperCase(), 8, 68, 1000);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.45), new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 1, depthWrite: false }));
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.45), new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false }));
   mesh.rotation.x = -Math.PI / 2; mesh.receiveShadow = true;
   return mesh;
 }
 
+/** The chair and the live screen of one person whose desk stands at x, z. */
+export function workplace(b: Builder, root: THREE.Group, M: Materials, id: string, x: number, z: number): Desk {
+  b.box(M.dark, x - 0.12, 1.5, z - 0.24, 1.5, 0.9, 0.07, 0.04); b.tube(M.trim, x - 0.12, 1, z - 0.28, 0.04, 0.04, 0.24, 10); b.box(M.trim, x - 0.12, 0.935, z - 0.24, 0.46, 0.03, 0.26, 0.01);
+  b.box(M.white, x - 0.12, 0.94, z + 0.2, 0.72, 0.03, 0.24, 0.01); b.box(M.dark, x + 0.42, 0.945, z + 0.22, 0.1, 0.04, 0.16, 0.02);
+  const seat: Seat = { x: x - 0.12, z: z + 0.98, rotation: Math.PI, room: "desk" };
+  b.block(seat.x, seat.z, 0.7, 0.7);
+  const c = new Builder(); chair(c, M.chair, M); const seatMesh = c.build(); seatMesh.position.set(seat.x, 0, seat.z); root.add(seatMesh);
+  const canvas = document.createElement("canvas"); canvas.width = 768; canvas.height = 448;
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.82), new THREE.MeshBasicMaterial({ map }));
+  screen.position.set(x - 0.12, 1.5, z - 0.202); screen.userData.agentId = id; root.add(screen);
+  const runner = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.018), new THREE.MeshBasicMaterial({ color: "#7ff0dd" })); // slides along the screen while its agent works
+  runner.position.set(0, -0.385, 0.004); runner.visible = false; screen.add(runner);
+  return { seat, chair: seatMesh, screen, runner, canvas };
+}
+
 export interface DeskPlan { color: string; name: string; agentIds: string[] }
 /** Two rows of desks filled column by column, so a team sits together on its own carpet. */
-export function buildDesks(M: Materials, teams: DeskPlan[]): { root: THREE.Group; obstacles: Obstacle[]; desks: Map<string, Desk> } {
+export function buildDesks(M: Materials, teams: DeskPlan[]): Floor {
   const root = new THREE.Group(), b = new Builder(), desks = new Map<string, Desk>();
   const people = teams.flatMap((t) => t.agentIds.map((id) => ({ id, team: t })));
   const signs = new Map(teams.map((t) => [t, people.find((p, i) => p.team === t && i % 2) ?? people.find((p) => p.team === t)])); // the front row is the one you can read
   const cols = Math.ceil(people.length / 2), pitch = THREE.MathUtils.clamp(19.8 / Math.max(cols, 1), 3.3, 4.4);
-  const carpet = new Map(teams.map((t) => [t, new THREE.MeshStandardMaterial({ color: new THREE.Color(t.color).lerp(new THREE.Color("#ffffff"), 0.12), roughness: 1 })]));
+  const carpet = new Map(teams.map((t) => [t, paint(`#${new THREE.Color(t.color).lerp(new THREE.Color("#918d86"), 0.62).getHexString()}`)]));
   people.forEach((person, i) => {
     const { id, team } = person;
     const x = (Math.floor(i / 2) - (cols - 1) / 2) * pitch, z = i % 2 ? 3 : -0.75;
@@ -255,8 +311,6 @@ export function buildDesks(M: Materials, teams: DeskPlan[]): { root: THREE.Group
       b.box(M.oak, 0, 0.88, 0, 2.3, 0.08, 1, 0.03);
       for (const s of [-1, 1]) { b.box(M.white, s * 1.02, 0.43, 0, 0.07, 0.84, 0.86, 0.02); }
       b.box(M.white, 0.72, 0.6, 0.02, 0.5, 0.46, 0.8, 0.03);
-      b.box(M.dark, -0.12, 1.5, -0.24, 1.5, 0.9, 0.07, 0.04); b.tube(M.trim, -0.12, 1, -0.28, 0.04, 0.04, 0.24, 10); b.box(M.trim, -0.12, 0.935, -0.24, 0.46, 0.03, 0.26, 0.01);
-      b.box(M.white, -0.12, 0.94, 0.2, 0.72, 0.03, 0.24, 0.01); b.box(M.dark, 0.42, 0.945, 0.22, 0.1, 0.04, 0.16, 0.02);
       b.tube(M.trim, 0.98, 1.15, -0.3, 0.015, 0.015, 0.45, 8); b.put(M.lamp, new THREE.ConeGeometry(0.13, 0.17, 18, 1), 0.98, 1.42, -0.3);
       const extra = [...id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 4;
       if (extra === 0) { b.tube(M.pot, -1, 1, -0.28, 0.09, 0.07, 0.16); b.put(M.leaf, new THREE.IcosahedronGeometry(0.16, 1), -1, 1.18, -0.28); }
@@ -265,16 +319,7 @@ export function buildDesks(M: Materials, teams: DeskPlan[]): { root: THREE.Group
       if (extra === 3) { b.box(M.oakDark, -0.98, 1.06, -0.25, 0.28, 0.26, 0.04, 0.01); b.box(M.cushion, -0.98, 1.06, -0.226, 0.2, 0.18, 0.01, 0.004); }
       b.block(0, 0, 2.3, 1);
     });
-    const seat: Seat = { x: x - 0.12, z: z + 0.98, rotation: Math.PI, room: "desk" };
-    b.block(seat.x, seat.z, 0.7, 0.7);
-    const c = new Builder(); chair(c, M.chair, M); const seatMesh = c.build(); seatMesh.position.set(seat.x, 0, seat.z); root.add(seatMesh);
-    const canvas = document.createElement("canvas"); canvas.width = 768; canvas.height = 448;
-    const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.82), new THREE.MeshBasicMaterial({ map }));
-    screen.position.set(x - 0.12, 1.5, z - 0.202); screen.userData.agentId = id; root.add(screen);
-    const runner = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.018), new THREE.MeshBasicMaterial({ color: "#7ff0dd" })); // slides along the screen while its agent works
-    runner.position.set(0, -0.385, 0.004); runner.visible = false; screen.add(runner);
-    desks.set(id, { seat, chair: seatMesh, screen, runner, canvas });
+    desks.set(id, workplace(b, root, M, id, x, z));
   });
   const edge = (cols * pitch) / 2 + 1.2;
   if (edge < 8.6) for (const s of [-1, 1]) for (const z of [-0.4, 3.6]) plant(b, M, s * edge, z, 1.15); // a small team should not sit in an empty hall
