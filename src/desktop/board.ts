@@ -25,6 +25,7 @@ export interface BoardTask {
   result?: string;
   fixes?: number;
   asked?: number;
+  approved?: boolean; // the owner said yes to the finished result
   runs?: number; // on a goal: agent runs since the owner last sent it
 }
 export interface BoardAgent { id: string; name: string; managerId?: string; checkerId?: string; worktreePath?: string }
@@ -265,8 +266,8 @@ export function createBoard(host: BoardHost) {
         throw new Error("Unknown board tool");
       } catch (err) { return { error: err instanceof Error ? err.message : String(err) }; }
     },
-    /** The owner starts, resumes or repeats a task and everything under it. */
-    send(projectId: string, id: string): void {
+    /** The owner starts, resumes or repeats a task and everything under it. `change` says what should be different this time. */
+    send(projectId: string, id: string, change = ""): void {
       edit(projectId, id, (t, tasks) => {
         if (t.running) throw new Error("This task is already running.");
         if (t.waiting === "owner") throw new Error("This task is waiting for your answer.");
@@ -274,7 +275,8 @@ export function createBoard(host: BoardHost) {
         if (wrong) throw new Error(wrong);
         const goal = root(tasks, t);
         if (goal !== t && !goal.planOk) throw new Error("Approve the plan first.");
-        if (t.status === "done") Object.assign(t, { status: "todo", next: undefined, fixes: 0, asked: 0 });
+        if (t.status === "done") Object.assign(t, { status: "todo", next: undefined, fixes: 0, asked: 0, approved: undefined });
+        if (change.trim()) comment(t, "Owner", change.trim());
         goal.runs = 0;
         for (const x of subtree(tasks, t)) if (x.status !== "done" && !x.running) { x.queued = true; if (!x.waiting) x.note = "In line"; }
       });

@@ -4,7 +4,7 @@ import * as THREE from "three";
 export interface Pulse { time: { value: number }; busy: { value: number } }
 
 /** Machine lights flicker while somebody is working and stay steady otherwise. */
-export function blinking(material: THREE.MeshStandardMaterial, pulse: Pulse): void {
+export function blinking(material: THREE.MeshLambertMaterial, pulse: Pulse): void {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = pulse.time; shader.uniforms.uBusy = pulse.busy;
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
@@ -32,7 +32,7 @@ export function createAtmosphere(scene: THREE.Scene) {
   const at = new THREE.Matrix4();
   const steam = Array.from({ length: 5 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, transparent: true, depthWrite: false, color: "#ffffff" })); root.add(s); return s; });
 
-  const PIECES = 70, confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.055), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6 }), PIECES * 3);
+  const PIECES = 70, confetti = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.055), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), PIECES * 3);
   confetti.frustumCulled = false; confetti.count = 0; root.add(confetti);
   const party = ["#ff8f5a", "#58c4b4", "#f0bd4e", "#7a6bb0", "#e06a8a", "#78c98d"].map((c) => new THREE.Color(c));
   let bursts: { x: number; z: number; t: number }[] = [];

@@ -8,11 +8,24 @@ What it shows comes only from recorded facts: board tasks, agent states, running
 - **Screens** show the agent's current task and the last thing it wrote. Free people turn their chair to the room.
 - **A raised hand** means a step waits for permission. Clicking it, or "needs you", moves to the desk and to the request at the top of the page.
 - **Rooms** fill up while a meeting, planning reply or debate runs. The meeting room and boardroom seat 10, the strategy room 6; the rest stand.
-- **Night** and the **Graphics** level are saved. Full: every layer, always gently moving while the window is in front. Calm: the same light, drawn only while something happens. Simple: no shadows, soft contact shading or glow. If the computer cannot keep up with Full, the office switches to Calm and says so.
+- **Night** and the **Graphics** level are saved. Full: always gently moving while the window is in front. Calm: the same picture, drawn only while something happens. Simple: no cast shadows. If the computer cannot keep up with Full, the office switches to Calm and says so.
 - **Only the floor is shown**, on a plain backdrop. A meadow and a city around it were tried and dropped: they added weight and said nothing about the work.
-- **People** are block figures built in code. Skin, hair and face come from the agent's id, so an agent always looks the same; clothes come from the job (suit and tie, hoodie and headphones, lanyard, scarf). Every joint eases towards its pose, so nobody snaps or shakes. Scanned, realistic figures were tried and dropped.
+- **People** are figures with adult proportions built in code, each one skinned mesh and one draw. Skin, hair and face come from the agent's id, so an agent always looks the same; clothes come from the job (suit and tie, hoodie and headphones, lanyard, scarf). Every joint eases towards its pose, so nobody snaps or shakes. Scanned, realistic figures were tried and dropped.
 
-Files: `campus3dDesks.ts` (what a desk shows, teams, floors; tested), `campus3dNavigation.ts` and `campus3dTraffic.ts` (walking; tested), `renderer/lib/campus3dWorld.ts` (building and desks), `campus3dPeople.ts` (characters and poses), `campus3dScreens.ts` (screens and gallery cards), `campus3dAtmosphere.ts` (steam, confetti, machine lights), `campus3dEngine.ts` (scene, light, camera, movement), `renderer/components/Campus3D.tsx` (data and controls).
+- **Kept light on purpose.** Plain colours are baked into the shapes, so all painted furniture is one draw; shading near the floor is painted in, not computed; shadows are redrawn only when someone moves. A 12-person floor went from about 2,130 draws and 1.58 million triangles a picture to about 80 and 70 thousand. Use `paint()` for new furniture and avoid screen-wide effects.
+
+## Marketing studio
+
+A second place, offered at the top of the office when the team has marketing people: everyone who reports up to a marketing lead, plus marketing roles without relations. Eight work places fit; larger teams page like the office.
+
+- **Campaign wall**: every task of the crew is a card in Ideas, Planned, Making, Checking or Ready. A goal has a card only while it waits for the owner; otherwise its parts stand for it.
+- **People stand where their recorded work is**: a lead planning or closing a goal at the wall, a checker or a running session in the review corner, a task whose title names pictures or film at the set, someone waiting for the owner beside the ready shelf, everyone else at the bench.
+- **Ready shelf**: the three finished pieces that matter most, unapproved first, as text. A click opens the piece. Approve stores `approved` on the task; Send back stores the note as an Owner comment and runs the task again. Running it again always clears the approval.
+- A click on an area's name moves the camera there.
+
+Adding a place for another team: return a `Place` from a builder like `campus3dStudio.ts` and choose it in `createOfficeEngine`.
+
+Files: `campus3dDesks.ts` (what a desk shows, teams, floors; tested), `campusStudio.ts` (crew, stages, who stands where; tested), `campus3dNavigation.ts` and `campus3dTraffic.ts` (walking; tested), `renderer/lib/campus3dWorld.ts` (building and desks), `campus3dStudio.ts` (the studio), `campus3dPeople.ts` (characters and poses), `campus3dScreens.ts` (screens and gallery cards), `campus3dAtmosphere.ts` (steam, confetti, machine lights), `campus3dEngine.ts` (scene, light, camera, movement), `renderer/components/Campus3D.tsx` (data and controls).
 
 Walking and camera moves are drawn at full speed. Otherwise Full draws about 31 pictures a second while the window has focus; Calm and Simple draw 14 and 10 while someone types or waves, and none when nothing moves.
 

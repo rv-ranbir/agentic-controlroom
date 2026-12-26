@@ -112,3 +112,18 @@ test("only a clear approval counts as passed", () => {
   assert.ok(checkPassed("**PASS** ok") && checkPassed("Fine.\nSTATUS: APPROVED"));
   assert.ok(!checkPassed("CHANGES NEEDED: does not PASS") && !checkPassed("STATUS: CHANGES_REQUESTED"));
 });
+
+test("the owner can send finished work back, and the note reaches the agent", async () => {
+  const s = setup(() => "draft", { assigneeAgentId: "bob" });
+  s.board.send("p", "g"); await s.settle();
+  assert.equal(s.named("Goal").status, "done");
+  s.board.send("p", "g", "Shorter, please"); await s.settle();
+  assert.match(s.prompts[1], /Owner: Shorter, please/);
+  assert.match(s.prompts[1], /Your earlier result:\ndraft/);
+});
+
+test("work that runs again needs a new yes", async () => {
+  const s = setup(() => "draft", { assigneeAgentId: "bob", status: "done", approved: true });
+  s.board.send("p", "g"); await s.settle();
+  assert.equal(s.named("Goal").approved, undefined);
+});

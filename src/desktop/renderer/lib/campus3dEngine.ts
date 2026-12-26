@@ -1,16 +1,12 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { campusRoute, campusSegmentClear, type Obstacle, type Point } from "../../campus3dNavigation";
 import { campusTrafficClear, campusTrafficMayStep } from "../../campus3dTraffic";
 import type { DeskWork, JobStyle } from "../../campus3dDesks";
-import { buildDesks, buildOffice, CAMPUS_ROOMS, createMaterials, GALLERY_PANELS, type CampusRoomKind, type Desk, type DeskPlan, type Seat } from "./campus3dWorld";
+import { buildOffice, createMaterials, GALLERY_PANELS, type CampusRoomKind, type Desk, type DeskPlan, type Floor, type Seat } from "./campus3dWorld";
+import { buildStudio } from "./campus3dStudio";
+import type { StudioPiece } from "../../campusStudio";
 import { createPerson, setPose, WALK_SPEED, type Person, type Pose } from "./campus3dPeople";
 import { createAtmosphere, type Pulse } from "./campus3dAtmosphere";
 import { drawScreen } from "./campus3dScreens";
@@ -22,7 +18,7 @@ export interface PersonView {
   subagentId?: string;
   parentKey?: string;
   name: string;
-  room?: string; // the session room they belong in now; otherwise their desk
+  room?: string; // the room or studio corner they belong in now; otherwise their desk
   work: DeskWork;
   latest: string;
   selected: boolean;
@@ -32,6 +28,7 @@ export interface EngineEvents {
   onSubagent(id: string): void;
   onRoom(kind: CampusRoomKind): void;
   onArtifact(id: string): void;
+  onPiece(id: string): void;
   onTraffic(moving: number, waiting: number, unreachable: string[]): void;
   onLost(): void;
   onSlow(): void;
@@ -42,10 +39,10 @@ interface Actor { view: PersonView; person: Person; place: string; seat?: Seat; 
 interface Walk { leaving?: Point; path: Point[]; step: number; wait: number; stuck: number }
 
 const RING = { asks: "#ff8f5a", needs: "#f0bd4e", working: "#58c4b4", done: "#78c98d", idle: "#ffffff" };
-const VIEW = new THREE.Vector3(0.36, 0.6, 0.86).normalize();
+const VIEW = new THREE.Vector3(0.14, 0.5, 0.86).normalize();
 const FRAME = { full: 1000 / 31, calm: 1000 / 14, simple: 1000 / 10 }; // typing and swaying need far fewer pictures than walking
-const DAY = { backdrop: "#d3d0c8", hemi: "#ffffff", ground: "#b5a68e", hemiPower: 0.75, sun: "#fff0d8", sunPower: 2.7, room: 0.3, exposure: 0.95, lamp: 0, lampGlow: 0.5, led: 0.8, window: "#cfe9f7", bloom: 0.06 };
-const NIGHT: typeof DAY = { backdrop: "#2f2b26", hemi: "#7389c4", ground: "#33251c", hemiPower: 0.45, sun: "#90a9ea", sunPower: 0.5, room: 0.14, exposure: 1, lamp: 26, lampGlow: 3.2, led: 2.2, window: "#20304f", bloom: 0.35 };
+const DAY = { backdrop: "#d3d0c8", hemi: "#ffffff", ground: "#a59b8d", hemiPower: 2.05, sun: "#fff3e4", sunPower: 1.75, exposure: 1, lamp: 0, lampGlow: 0.5, led: 0.8, window: "#cfe9f7" };
+const NIGHT: typeof DAY = { backdrop: "#2f2b26", hemi: "#7389c4", ground: "#33251c", hemiPower: 0.75, sun: "#90a9ea", sunPower: 0.5, exposure: 1, lamp: 34, lampGlow: 1.6, led: 1.5, window: "#20304f" };
 let introduced = false; // the opening camera move plays once, not on every visit
 
 function disposeTree(root: THREE.Object3D): void {
@@ -58,9 +55,9 @@ function disposeTree(root: THREE.Object3D): void {
   root.removeFromParent();
 }
 
-export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
+export function createOfficeEngine(host: HTMLElement, events: EngineEvents, where: "office" | "studio" = "office") {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" }); // throws without WebGL; the caller shows the fallback
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; // drawn again only when someone has moved
   renderer.toneMapping = THREE.NeutralToneMapping;
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
@@ -72,41 +69,38 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
   host.appendChild(labels.domElement);
 
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment(), environment = pmrem.fromScene(room, 0.04);
-  scene.environment = environment.texture; room.dispose(); pmrem.dispose();
-  const camera = new THREE.PerspectiveCamera(28, 1, 0.8, 420);
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.8, 420);
   const controls = new OrbitControls(camera, canvas);
   controls.minDistance = 3; controls.maxDistance = 95; controls.maxPolarAngle = 1.42; controls.minPolarAngle = 0.15; controls.enableDamping = false;
 
   const sky = new THREE.HemisphereLight("#ffffff", "#a89c88", 1), sun = new THREE.DirectionalLight("#fff1dc", 3);
-  sun.position.set(20, 37, 20); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.025; sun.shadow.radius = 5;
+  sun.position.set(20, 37, 20); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.025; sun.shadow.radius = 5;
   Object.assign(sun.shadow.camera, { left: -23, right: 23, top: 19, bottom: -19, near: 1, far: 80 });
   scene.add(sky, sun);
-  const lamps = [[-9.3, -6.2], [0, -6.2], [9.3, -6.2], [-5, 1.6], [5, 1.6], [-4.4, 6.9], [-11.8, 2.2]].map(([x, z]) => { const l = new THREE.PointLight("#ffcf94", 0, 13, 1.7); l.position.set(x, 3, z); scene.add(l); return l; });
 
   const pulse: Pulse = { time: { value: 0 }, busy: { value: 0 } }, atmosphere = createAtmosphere(scene);
   const backdrop = scene.background = new THREE.Color(), under = new THREE.Mesh(new THREE.PlaneGeometry(160, 160).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.32 }));
   under.position.y = -0.35; under.receiveShadow = true; scene.add(under); // the floor stands on plain paper: only its shadow shows
-  const M = createMaterials(pulse), office = buildOffice(M);
+  const M = createMaterials(pulse), studio = where === "studio" ? buildStudio(M) : undefined, office = studio ?? buildOffice(M);
   scene.add(office.root);
-  for (const r of CAMPUS_ROOMS) {
-    const el = document.createElement("div"); el.className = "campus3dRoomTag"; el.textContent = r.label;
-    const tag = new CSS2DObject(el), back = r.kind === "meeting" || r.kind === "planning" || r.kind === "debate";
-    tag.position.set(r.x, back ? 3.35 : r.kind === "results" ? 3.35 : 2.3, back ? r.z - 2.9 : r.kind === "results" ? r.z : -0.9); if (r.kind === "results") tag.position.x = -14;
-    scene.add(tag);
+  const lamps = office.lamps.map(([x, z]) => { const l = new THREE.PointLight("#ffcf94", 0, 17, 1.6); l.position.set(x, 3, z); scene.add(l); return l; });
+  for (const { label, at, from, to } of office.tags) {
+    const el = document.createElement("div"); el.className = "campus3dRoomTag"; el.textContent = label;
+    if (from && to) { el.classList.add("go"); el.title = `Look at the ${label.toLowerCase()}`; el.addEventListener("click", () => { atOverview = false; fly(new THREE.Vector3(...from), new THREE.Vector3(...to)); }); }
+    const tag = new CSS2DObject(el); tag.position.set(...at); scene.add(tag);
   }
   const people = new THREE.Group(), gallery = new THREE.Group();
   scene.add(people, gallery);
-  const panels = GALLERY_PANELS.map((p) => {
+  const panels = (studio ? [] : GALLERY_PANELS).map((p) => {
     const c = document.createElement("canvas"); c.width = 768; c.height = 620;
     const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.7), new THREE.MeshStandardMaterial({ map, roughness: 0.8 }));
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.7), new THREE.MeshLambertMaterial({ map }));
     mesh.position.copy(p).setX(p.x - 0.07); mesh.rotation.y = Math.PI / 2; gallery.add(mesh);
     return { canvas: c, map, mesh };
   });
 
-  let composer: EffectComposer | null = null, bloom: UnrealBloomPass | null = null, graphics: Graphics = "calm", mood = -1, moodGoal = 0;
-  let desks: ReturnType<typeof buildDesks> = { root: new THREE.Group(), obstacles: [], desks: new Map<string, Desk>() }, deskKey = "";
+  let graphics: Graphics = "calm", mood = -1, moodGoal = 0;
+  let desks: Floor = { root: new THREE.Group(), obstacles: [], desks: new Map<string, Desk>() }, deskKey = "";
   let obstacles: Obstacle[] = office.obstacles, unreachable: string[] = [];
   const actors = new Map<string, Actor>(), walks = new Map<string, Walk>();
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -116,7 +110,7 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
   const render = () => {
     if (disposed || document.hidden || !canvas.width) return;
     canvas.dataset.seated = String([...actors.values()].filter((a) => a.sitting && a.seat?.room !== "desk").length);
-    if (composer) composer.render(); else renderer.render(scene, camera);
+    renderer.render(scene, camera);
     labels.render(scene, camera);
     declutter();
   };
@@ -149,6 +143,7 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
     let p: Pose = "stand";
     if (walks.has(a.view.key)) p = walks.get(a.view.key)!.wait ? "stand" : "walk";
     else if (a.sitting) p = mode === "asks" ? "raise" : mode === "working" && atDesk ? "type" : "sit";
+    else if (mode === "asks") p = "wave";
     setPose(a.person, p, still ? 0 : clock + a.view.key.length);
     a.person.root.userData.seated = a.sitting;
     if (!a.sitting || !a.seat) return;
@@ -159,8 +154,8 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
   }
   function sit(a: Actor): void {
     a.settling = undefined;
-    if (a.seat) { a.person.root.position.set(a.seat.x, 0, a.seat.z); a.sitting = true; } else a.person.root.rotation.y = 0.4;
-    pose(a);
+    if (a.seat) { a.person.root.position.set(a.seat.x, 0, a.seat.z); a.sitting = true; } else a.person.root.rotation.y = office.spots[a.view.room ?? ""]?.face ?? 0.4;
+    pose(a); renderer.shadowMap.needsUpdate = true;
   }
   function arrive(a: Actor, animate: boolean): void {
     if (a.seat && animate) a.settling = { from: spot(a), t: 0 }; else sit(a);
@@ -209,7 +204,7 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
     }
     return waiting;
   }
-  const lively = () => !reduced.matches && (graphics === "full" && document.hasFocus() || atmosphere.celebrating || [...actors.values()].some((a) => a.sitting && (a.view.work.mode === "asks" || (a.view.work.mode === "working" && a.seat?.room === "desk"))));
+  const lively = () => !reduced.matches && (graphics === "full" && document.hasFocus() || atmosphere.celebrating || [...actors.values()].some((a) => a.view.work.mode === "asks" || (a.sitting && (a.view.work.mode === "working" && a.seat?.room === "desk"))));
   let ticks = 0, slowFrom = 0;
   function tick(now: number): void {
     frame = 0;
@@ -236,6 +231,7 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
     if (mood !== moodGoal) { mood = moodGoal > mood ? Math.min(moodGoal, mood + dt / 1.4) : Math.max(moodGoal, mood - dt / 1.4); light(); }
     pulse.time.value = clock; atmosphere.step(clock, dt);
     actors.forEach(pose); enliven();
+    if (before || [...actors.values()].some((a) => a.settling)) renderer.shadowMap.needsUpdate = true;
     render();
     wake();
   }
@@ -248,11 +244,11 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
   // ── camera ───────────────────────────────────────────────────
   function overview(): { position: THREE.Vector3; target: THREE.Vector3 } {
     const target = new THREE.Vector3(0, 0, 0.2), probe = camera.clone();
-    let near = 20, far = 95;
+    let near = 10, far = 95;
     for (let i = 0; i < 18; i++) { // closest distance that still shows the whole building
       const d = (near + far) / 2;
       probe.position.copy(target).addScaledVector(VIEW, d); probe.lookAt(target); probe.updateMatrixWorld();
-      const fits = [[-14.4, 3.6, -9.7], [14.4, 3.6, -9.7], [-14.4, 0, 9.9], [14.4, 0, 9.9], [-14.4, 3.6, 9]].every(([x, y, z]) => { const v = new THREE.Vector3(x, y, z).project(probe); return Math.abs(v.x) < 0.98 && Math.abs(v.y) < 0.97; });
+      const fits = office.corners.every(([x, y, z]) => { const v = new THREE.Vector3(x, y, z).project(probe); return Math.abs(v.x) < 0.98 && Math.abs(v.y) < 0.97; });
       if (fits) far = d; else near = d;
     }
     return { position: target.clone().addScaledVector(VIEW, far), target };
@@ -298,7 +294,7 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
   function setPeople(views: PersonView[], teams: DeskPlan[]): void {
     const nextKey = JSON.stringify(teams);
     if (nextKey !== deskKey) { // the team or the floor changed: lay the desks out again and seat people directly
-      deskKey = nextKey; disposeTree(desks.root); desks = buildDesks(M, teams); scene.add(desks.root); obstacles = [...office.obstacles, ...desks.obstacles];
+      deskKey = nextKey; disposeTree(desks.root); desks = office.desks(teams); scene.add(desks.root); obstacles = [...office.obstacles, ...desks.obstacles];
       walks.clear();
       for (const a of actors.values()) { a.place = ""; a.settling = undefined; a.sitting = false; a.screenKey = undefined; }
     }
@@ -339,8 +335,8 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
         if (campusSegmentClear(p, p, obstacles) && taken.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 0.6)) { a.seat = seat; a.stand = p; break search; }
       }
       if (!a.seat) {
-        const parent = view.parentKey ? actors.get(view.parentKey) : undefined, r = CAMPUS_ROOMS.find((x) => x.kind === view.room);
-        a.stand = parent ? freeSpot(parent.stand.x + 0.9, parent.stand.z + 0.5, taken) : freeSpot(r?.x ?? 0, r ? r.z + 2.3 : 5.4, taken);
+        const parent = view.parentKey ? actors.get(view.parentKey) : undefined, r = office.spots[view.room ?? ""] ?? office.idle;
+        a.stand = parent ? freeSpot(parent.stand.x + 0.9, parent.stand.z + 0.5, taken) : freeSpot(r.x, r.z, taken);
       }
       used.add(a.seat); taken.push(a.stand);
       const route = fresh.has(a) || reduced.matches || document.hidden ? null : campusRoute(from, a.stand, obstacles), path = route && leaving ? [here, ...route] : route;
@@ -357,7 +353,7 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
       pose(a);
     }
     pulse.busy.value = views.some((v) => v.work.mode === "working") && !reduced.matches ? 1 : 0;
-    enliven(); report(); render(); wake();
+    enliven(); report(); renderer.shadowMap.needsUpdate = true; render(); wake();
   }
 
   // ── light and quality ────────────────────────────────────────
@@ -365,30 +361,20 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
   function light(): void {
     renderer.toneMappingExposure = number(DAY.exposure, NIGHT.exposure);
     sky.color.copy(color(DAY.hemi, NIGHT.hemi)); sky.groundColor.copy(color(DAY.ground, NIGHT.ground)); sky.intensity = number(DAY.hemiPower, NIGHT.hemiPower);
-    sun.color.copy(color(DAY.sun, NIGHT.sun)); sun.intensity = number(DAY.sunPower, NIGHT.sunPower); scene.environmentIntensity = number(DAY.room, NIGHT.room);
-    lamps.forEach((l) => { l.intensity = number(DAY.lamp, NIGHT.lamp); });
+    sun.color.copy(color(DAY.sun, NIGHT.sun)); sun.intensity = number(DAY.sunPower, NIGHT.sunPower);
+    lamps.forEach((l) => { l.intensity = number(DAY.lamp, NIGHT.lamp) * (office.lampPower ?? 1); l.visible = mood > 0; });
     M.lamp.emissiveIntensity = number(DAY.lampGlow, NIGHT.lampGlow); M.led.emissiveIntensity = number(DAY.led, NIGHT.led);
     M.window.color.copy(color(DAY.window, NIGHT.window)); M.window.emissive.copy(M.window.color); M.window.emissiveIntensity = 0.58;
-    if (bloom) bloom.strength = number(DAY.bloom, NIGHT.bloom);
-    backdrop.copy(color(DAY.backdrop, NIGHT.backdrop));
+    backdrop.copy(color(DAY.backdrop, NIGHT.backdrop)); renderer.shadowMap.needsUpdate = true;
   }
   function setLook(look: { night: boolean; graphics: Graphics }): void {
     const first = mood < 0, rebuild = first || look.graphics !== graphics, simple = look.graphics === "simple";
     moodGoal = look.night ? 1 : 0; graphics = look.graphics; slowFrom = 0;
     if (first || simple || reduced.matches) mood = moodGoal;
     if (!rebuild) { light(); render(); wake(); return; }
-    atmosphere.setDetail(!simple);
-    renderer.setPixelRatio(simple ? 1 : Math.min(window.devicePixelRatio, look.graphics === "full" ? 2 : 1.5));
+    atmosphere.setDetail(!simple && !studio); // the studio has no coffee machine to steam
+    renderer.setPixelRatio(simple ? 1 : Math.min(window.devicePixelRatio, 1.5));
     sun.castShadow = !simple;
-    composer?.passes.forEach((p) => p.dispose()); composer?.dispose(); composer = null; bloom = null;
-    if (!simple) {
-      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-      composer = new EffectComposer(renderer, target);
-      const ao = new GTAOPass(scene, camera, 1, 1);
-      ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.4, thickness: 1, scale: 1.1 }); ao.blendIntensity = 0.85;
-      bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.06, 0.5, 1);
-      composer.addPass(new RenderPass(scene, camera)); composer.addPass(ao); composer.addPass(bloom); composer.addPass(new OutputPass());
-    }
     light(); atmosphere.step(clock, 0); resize();
     if (first && look.graphics === "full" && !introduced && !reduced.matches) { // arrive from above
       introduced = true;
@@ -402,7 +388,6 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
     if (!w || !h) return;
     camera.aspect = w / h; camera.updateProjectionMatrix();
     renderer.setSize(w, h); labels.setSize(w, h);
-    composer?.setPixelRatio(renderer.getPixelRatio()); composer?.setSize(w, h);
     if (atOverview && !flight) reset(true); else render();
   }
 
@@ -412,8 +397,11 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
   const hit = (e: PointerEvent): Record<string, string> | null => {
     const box = canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), camera);
-    for (const found of ray.intersectObjects([people, gallery, desks.root, office.root], true))
-      for (let o: THREE.Object3D | null = found.object; o; o = o.parent) if (o.userData.artifactId || o.userData.subagentId || o.userData.agentId || o.userData.room) return o.userData;
+    for (const found of ray.intersectObjects([people, gallery, desks.root, office.root], true)) {
+      const { cards } = found.object.userData as { cards?: { id: string; x: number; y: number; w: number; h: number }[] }, card = found.uv && cards?.find((c) => found.uv!.x >= c.x && found.uv!.x <= c.x + c.w && 1 - found.uv!.y >= c.y && 1 - found.uv!.y <= c.y + c.h);
+      if (card) return { pieceId: card.id };
+      for (let o: THREE.Object3D | null = found.object; o; o = o.parent) if (o.userData.artifactId || o.userData.pieceId || o.userData.subagentId || o.userData.agentId || o.userData.room) return o.userData;
+    }
     return null;
   };
   const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY }; };
@@ -421,6 +409,7 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
     if (e.button !== 0 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     const data = hit(e);
     if (data?.artifactId) events.onArtifact(data.artifactId);
+    else if (data?.pieceId) events.onPiece(data.pieceId);
     else if (data?.subagentId) events.onSubagent(data.subagentId);
     else if (data?.agentId) events.onAgent(data.agentId);
     else if (data?.room) events.onRoom(data.room as CampusRoomKind);
@@ -440,6 +429,7 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
 
   return {
     renderer, camera, people, get obstacles() { return obstacles; },
+    setPieces(pieces: StudioPiece[], nameOf: (id?: string) => string) { studio?.setPieces(pieces, nameOf); render(); },
     setPeople, setLook, focus, reset, zoom,
     setGallery(items: { id?: string; draw: (c: HTMLCanvasElement) => void }[]) {
       panels.forEach((p, i) => { p.mesh.userData = items[i]?.id ? { artifactId: items[i].id } : { room: "results" }; items[i]?.draw(p.canvas); p.map.needsUpdate = true; });
@@ -449,8 +439,8 @@ export function createOfficeEngine(host: HTMLElement, events: EngineEvents) {
     dispose() {
       disposed = true; cancelAnimationFrame(frame); observer.disconnect();
       window.removeEventListener("focus", wake); document.removeEventListener("visibilitychange", onVisible); reduced.removeEventListener("change", onReduced);
-      controls.dispose(); disposeTree(scene); Object.values(M).forEach((m) => { (m as THREE.MeshStandardMaterial).map?.dispose(); m.dispose(); });
-      composer?.passes.forEach((p) => p.dispose()); composer?.dispose(); environment.dispose(); sun.shadow.map?.dispose();
+      controls.dispose(); disposeTree(scene); Object.values(M).forEach((m) => { (m as THREE.MeshLambertMaterial).map?.dispose(); m.dispose(); });
+      sun.shadow.map?.dispose();
       renderer.dispose(); canvas.remove(); labels.domElement.remove();
     },
   };

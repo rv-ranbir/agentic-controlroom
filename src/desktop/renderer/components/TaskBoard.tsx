@@ -16,7 +16,7 @@ const COLUMNS: { id: TaskItem["status"]; label: string }[] = [
 
 /** Color on the board means status only: what needs the owner, what moves by itself, and what is finished. */
 function stateOf(t: TaskItem): { id: "you" | "working" | "stopped" | "line" | "done" | "idle"; label: string } {
-  if (t.status === "done") return { id: "done", label: "Done" };
+  if (t.status === "done") return { id: "done", label: t.approved ? "Approved" : "Done" };
   if (t.running) return { id: "working", label: "Working…" };
   if (t.waiting === "owner") return { id: "you", label: "Needs you" };
   if (/^(Stopped|Paused)/.test(t.note ?? "")) return { id: "stopped", label: t.note!.startsWith("Paused") ? "Paused" : "Stopped" };
@@ -59,7 +59,7 @@ export function TaskBoard() {
   }
 
   const setStatus = async (t: TaskItem, status: TaskItem["status"]) => {
-    await api.updateTask(project.id, t.id, { status, note: undefined, queued: false, waiting: undefined, next: undefined });
+    await api.updateTask(project.id, t.id, { status, note: undefined, queued: false, waiting: undefined, next: undefined, approved: undefined });
     refresh();
   };
 
