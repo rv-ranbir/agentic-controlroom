@@ -71,7 +71,8 @@
     "build:desktop": "esbuild src/desktop/main.ts --bundle --platform=node --format=cjs --external:electron --external:node-pty --external:better-sqlite3 --outfile=dist/desktop/main.cjs && esbuild src/desktop/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/desktop/preload.cjs && tsc -p tsconfig.renderer.json --noEmit && vite build --config src/desktop/renderer/vite.config.ts",
     "app": "npm run build && electron dist/desktop/main.cjs",
     "test": "npm run build && node --test \"dist/**/*.test.js\"",
-    "package": "npm run build && vsce package --allow-missing-repository"
+    "package": "npm run build && vsce package --allow-missing-repository",
+    "exe": "node -e \"fs.rmSync('dist/desktop/assets',{recursive:true,force:true})\" && npm run build && electron-builder --win portable --publish never"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -82,6 +83,7 @@
     "@vitejs/plugin-react": "^4.3.0",
     "@vscode/vsce": "^3.0.0",
     "electron": "^44.0.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.24.0",
     "playwright": "^1.62.1",
     "typescript": "^5.6.0",
@@ -136,5 +138,50 @@
       "types": "./dist/workflow/projectIntegration.d.ts",
       "import": "./dist/workflow/projectIntegration.js"
     }
+  },
+  "build": {
+    "appId": "com.agenticcontrolroom.desktop",
+    "productName": "Agentic Control Room",
+    "extraMetadata": {
+      "main": "dist/desktop/main.cjs"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/desktop/{main,preload}.cjs",
+      "dist/desktop/*.{html,css}",
+      "dist/desktop/assets/**",
+      "roles/**",
+      "skills/**",
+      "package.json",
+      "!node_modules/!(node-pty|better-sqlite3)/**",
+      "!**/*.pdb",
+      "!node_modules/better-sqlite3/{deps,src}/**",
+      "!node_modules/node-pty/{deps,src,third_party}/**",
+      "!**/prebuilds/!(win32-x64|win32-x64.node)",
+      "!**/prebuilds/!(win32-x64|win32-x64.node)/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "media/app-icon.png"
+    },
+    "portable": {
+      "artifactName": "Agentic-Control-Room-${version}.exe",
+      "splashImage": "media/app-opening.bmp",
+      "unpackDirName": true
+    },
+    "electronLanguages": [
+      "en-US"
+    ]
   }
 }

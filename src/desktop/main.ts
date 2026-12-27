@@ -41,6 +41,12 @@ import { installUrl, isCliLogin, loginState, startLogin } from "./logins.js";
 import { describeSharedFiles, saveSharedFile } from "./sharedFiles.js";
 import { OfficePresenceRegistry } from './officePresence.js';
 
+// The exe opens the same projects and sign-ins as `npm run app`, which Electron keeps under its own name.
+if (app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'Electron'));
+// A second copy would stop the tasks the first one is running, so it hands over to the open window instead.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
+
 // Keep diagnostics local; never record request arguments or complete provider streams.
 const recordError = (source: string, error: unknown, context?: ErrorContext) =>
   createErrorLog(appErrorLogPath(app.getPath('appData'), app.getPath('userData')))(source, error, context);
@@ -278,7 +284,12 @@ function listRoles(): AgentRef[] {
 // ── skills library (M7): markdown files, same shape as roles/, but attached
 // to an agent (possibly several) and appended to its system prompt rather
 // than defining the agent outright.
-const skillsDir = join(__dirname, "..", "..", "skills");
+const bundledSkills = join(__dirname, "..", "..", "skills");
+const skillsDir = app.isPackaged ? join(app.getPath("userData"), "skills") : bundledSkills; // an exe cannot save imported skills inside itself
+if (skillsDir !== bundledSkills) {
+  mkdirSync(skillsDir, { recursive: true });
+  for (const file of readdirSync(bundledSkills)) if (!existsSync(join(skillsDir, file))) writeFileSync(join(skillsDir, file), readFileSync(join(bundledSkills, file)));
+}
 
 function skillTitle(file: string): string {
   const firstLine = readFileSync(join(skillsDir, file), "utf8").split("\n", 1)[0];
