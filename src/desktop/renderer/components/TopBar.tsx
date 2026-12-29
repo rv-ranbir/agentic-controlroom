@@ -70,7 +70,7 @@ export function TopBar() {
 
       </div>
       {selected && <nav className="projectNavigation" aria-label="Project navigation">
-        {([{id:'room',label:'room'},{id:'floor',label:'floor'},{id:'planning',label:'planning'},{id:'board',label:'board'},{id:'workflows',label:'workflows & artifacts'}] as const).map(item => <button key={item.id} type="button" aria-current={view === item.id ? 'page' : undefined} onClick={() => showView(item.id)}>{item.label}</button>)}
+        {([{id:'room',label:'room'},{id:'floor',label:'floor'},{id:'planning',label:'planning'},{id:'board',label:'board'},{id:'videos',label:'videos'},{id:'workflows',label:'workflows & artifacts'}] as const).map(item => <button key={item.id} type="button" aria-current={view === item.id ? 'page' : undefined} onClick={() => showView(item.id)}>{item.label}</button>)}
         <details ref={moreRef} className="projectMore"><summary>More <span aria-hidden="true">▾</span></summary><div className="projectMorePanel">
           {([{id:'meeting',label:'meeting'},{id:'debate',label:'debate'},{id:'chat',label:'chat'},{id:'ide',label:'files'},{id:'env',label:'env'}] as const).map(item => <button key={item.id} type="button" onClick={() => { if(moreRef.current) moreRef.current.open=false; showView(item.id); }}>{item.label}</button>)}
           <button type="button" onClick={() => {if(moreRef.current)moreRef.current.open=false;setCapabilitiesOpen(true);}}>capabilities</button>

@@ -139,6 +139,12 @@ export async function compactContextSession(directory:string,projectId:string,ag
   saveInspectedContext(path,{...state,summary,sessionId:'',manifest:{...state.manifest,recent:[],checkpointId:checkpoint.id}});
  }finally{busy.delete(path);}
 }
+/** The owner starts new board work after a crash. Interrupted board requests are recorded as interrupted, never sent again; an interrupted chat stays blocked. */
+export async function reconcileBoardWork(directory:string,projectId:string,agentId:string):Promise<number>{
+ const cut=(await inspectContextSessions(directory,projectId,agentId)).filter(c=>c.pending&&!c.busy&&c.pendingRequest?.includes('[Task] '));
+ for(const c of cut)await reconcileContextSession(directory,projectId,agentId,c.id);
+ return cut.length;
+}
 export async function reconcileContextSession(directory:string,projectId:string,agentId:string,id:string):Promise<void>{
  const {state,path}=storedContext(directory,projectId,agentId,id);if(busy.has(path))throw Error('Context session is running');if(!state.pending)throw Error('Context has no interrupted invocation');busy.add(path);
  try{

@@ -53,7 +53,7 @@ function parseToolCall(reply: string): { tool: string; arguments: Record<string,
 function guide(role: RoleConfig, catalogue: (role: RoleConfig) => unknown): string {
   let listed: string;
   try { listed = JSON.stringify(catalogue(role)); } catch { listed = "unavailable"; }
-  return `\n\nCurrent capability guide (refresh): available native app capabilities are exactly ${listed}. To use one, reply with the sole JSON response {"agent_room":{"tool":"list_capabilities","arguments":{}}}; the app returns the result and you continue. Use only tool names and arguments supported by the catalogue.`;
+  return `\n\nCurrent capability guide (refresh): available native app capabilities are exactly ${listed}. To use one, reply with the sole JSON response {"agent_room":{"tool":"list_capabilities","arguments":{}}}; the app returns the result and you continue. The JSON is your message text: never pass it to a terminal or any other tool. Use only tool names and arguments supported by the catalogue.`;
 }
 
 function bounded(prompt: string, systemPrompt: string): string {

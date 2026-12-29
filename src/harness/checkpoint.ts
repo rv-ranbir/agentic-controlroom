@@ -97,6 +97,16 @@ function projectSummary(input: CheckpointSummary): CheckpointSummary {
  return output;
 }
 
+/** A model's reply as a summary. The fixed parts come from the app: models do not copy long text word for word. */
+export function readSummary(reply: string, manifest: ContextManifest): CheckpointSummary {
+ let found: Record<string, unknown> = {};
+ try { found = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)) ?? {}; } catch { /* refused below: any other text would silently replace the history */ }
+ const summary = typeof found.summary === 'string' ? found.summary.trim() : '';
+ if (!summary) throw new Error('The model did not return a summary of the earlier conversation. Try again.');
+ const also = (value: unknown, own: string[]) => [...own, ...(Array.isArray(value) ? value : []).filter((x): x is string => typeof x === 'string' && !own.includes(x))];
+ return { summary, pinned: [...manifest.pinned], decisions: also(found.decisions, manifest.decisions), unresolved: also(found.unresolved, manifest.unresolved), nextActions: also(found.nextActions, []) };
+}
+
 function preservesAll(original: string[], compacted: string[]): boolean {
  const counts = new Map<string, number>();
  for (const item of compacted) counts.set(item, (counts.get(item) ?? 0) + 1);

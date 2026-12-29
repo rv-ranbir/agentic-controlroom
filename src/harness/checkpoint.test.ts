@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CheckpointStore, type CheckpointSummary } from './checkpoint.js';
+import { CheckpointStore, readSummary, type CheckpointSummary } from './checkpoint.js';
 import type { ContextManifest } from './context.js';
 
 const folder = () => mkdtempSync(join(tmpdir(), 'agent-room-checkpoint-'));
@@ -95,4 +95,11 @@ test('preserves pinned, changed decisions, and unresolved issues across a 100-tu
  assert.deepEqual(checkpoint.summary.decisions, current.decisions);
  assert.deepEqual(checkpoint.summary.unresolved, current.unresolved);
  assert.equal(checkpoint.summary.summary, 'baseline summary turn-99');
+});
+
+test('a model that shortens, drops or fences the fixed parts still gives a valid checkpoint', async () => {
+ const value = manifest(), store = new CheckpointStore(folder(), value.projectId);
+ const saved = await store.compact(value, async m => readSummary('Here it is:\n```json\n{"summary":"Did A","pinned":["pin..."],"decisions":["decision","new"]}\n```', m));
+ assert.deepEqual([saved.summary.summary, saved.summary.pinned, saved.summary.decisions, saved.summary.unresolved], ['Did A', ['pinned'], ['decision', 'new'], ['unresolved']]);
+ for (const reply of ['', 'I cannot do that.', '{"summary":" "}']) assert.throws(() => readSummary(reply, value), /did not return a summary/);
 });

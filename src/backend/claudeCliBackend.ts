@@ -114,6 +114,8 @@ export class ClaudeCliBackend implements AgentBackend {
     const refuse = (message: string) => reply({ subtype: "success", response: { behavior: "deny", message } });
     if (subtype !== "can_use_tool") reply({ subtype: "error", error: "Not supported by this app" });
     else if (tool === "AskUserQuestion" || tool === "ExitPlanMode") refuse("Nobody can answer this here. Put the question or plan in your final reply.");
+    // an app tool typed into a terminal: nothing for the owner to decide, and "not allowed" would make the agent give up on the tool
+    else if (typeof input.command === "string" && /\{\s*"agent_room"\s*:/.test(input.command)) refuse("This is an app tool, not a command. Send the same JSON as your whole reply, with no other tool. The app then runs it and answers you.");
     else {
       this.onAsk!({ tool, input, reason }, signal).then(
         (allow) => (allow ? reply({ subtype: "success", response: { behavior: "allow", updatedInput: input } }) : refuse("The owner did not allow this step. Do not try to reach the same result another way. Continue without it, or say what is missing.")),

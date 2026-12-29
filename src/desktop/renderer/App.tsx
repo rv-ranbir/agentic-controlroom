@@ -8,6 +8,7 @@ import { Terminal } from "./components/Terminal";
 import { Environment } from "./components/Environment";
 import { Ide } from "./components/Ide";
 import { TaskBoard } from "./components/TaskBoard";
+import { VideoCalendar } from "./components/VideoCalendar";
 import { ChatBoard } from "./components/ChatBoard";
 import { MeetingRoom } from "./components/MeetingRoom";
 import { DebateRoom } from "./components/DebateRoom";
@@ -36,6 +37,7 @@ export function App() {
       {view === "env" && <Environment key={projectId} />}
       {view === "ide" && <Ide key={projectId} />}
       {view === "board" && <TaskBoard key={projectId} />}
+      {view === "videos" && <VideoCalendar key={projectId} />}
       {view === "chat" && <ChatBoard key={projectId} />}
       {view === "meeting" && <MeetingRoom key={projectId} />}
       {view === "debate" && <DebateRoom key={projectId} />}
