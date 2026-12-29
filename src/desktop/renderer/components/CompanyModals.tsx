@@ -4,7 +4,7 @@ import { errorText } from "../lib/errorText";
 import type { AllowedStep } from "../../approvals";
 import type { Project, Team } from "../types";
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);

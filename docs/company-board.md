@@ -23,7 +23,7 @@ They use the existing app tool protocol, so they work with every provider: `boar
 
 - At most 20 tasks and three levels under one goal, and 40 agent runs before the owner must press send to allow more.
 - One agent runs at a time in a project, because the agents share its files. Parallel work needs a worktree and a merge step for each agent.
-- Work in progress pauses when the app closes. It never restarts, or spends usage, by itself.
+- Work in progress pauses when the app closes. It never restarts, or spends usage, by itself. When the owner next starts work, the agents that were cut off are told to check what was already done before repeating it.
 - Agents are told never to publish, send, spend or contact anyone. That is an instruction, not a technical barrier: provider permissions still decide what a CLI agent can do.
 - Legal and HR output is a draft for a qualified person to review.
 

@@ -17,8 +17,8 @@ import { createInterface } from "node:readline";
 const say = (o) => console.log(JSON.stringify(o));
 for await (const line of createInterface({ input: process.stdin })) {
   const e = JSON.parse(line);
-  if (e.type === "user") say({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "npm test" } } });
-  if (e.type === "control_response") say({ type: "result", subtype: "success", result: e.response.request_id + " " + e.response.response.behavior, session_id: "s" });
+  if (e.type === "user") say({ type: "control_request", request_id: "r1", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: e.message.content.includes("app tool") ? '{"agent_room":{"tool":"board_list","arguments":{}}}' : "npm test" } } });
+  if (e.type === "control_response") say({ type: "result", subtype: "success", result: e.response.request_id + " " + e.response.response.behavior + (/app tool/.test(e.response.response.message) ? " app tool" : ""), session_id: "s" });
 }`);
   const windows = process.platform === "win32", bin = join(dir, windows ? "claude.cmd" : "claude");
   writeFileSync(bin, windows ? `@node "%~dp0fake.mjs" %*\r\n` : `#!/bin/sh\nexec node "${dir}/fake.mjs" "$@"\n`);
@@ -30,4 +30,6 @@ for await (const line of createInterface({ input: process.stdin })) {
     assert.deepEqual([asked, out.reply], [["npm test"], expected]);
     assert.ok(!lines.some((l) => l.includes("control_request")));
   }
+  const never = new ClaudeCliBackend({ bin, cwd: dir, env: process.env as Record<string, string>, onAsk: async () => { throw new Error("the owner is not asked"); } });
+  assert.equal((await never.start({ id: "a", name: "A", systemPrompt: "x" }, "use the app tool", () => {})).reply, "r1 deny app tool");
 });

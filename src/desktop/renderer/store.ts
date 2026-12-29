@@ -5,7 +5,7 @@ import { bucketOf, deriveAgentStates } from "./lib/agents";
 import { pushTick, clearTicks } from "./lib/rail";
 import { APP_THEME_PRESET_KEY, PROJECT_THEME_PRESETS_KEY, applyThemePreset, effectiveThemePreset, isThemePreset, readProjectThemePresets, readThemePreset, type ProjectThemePresets, type ThemePreset } from "./lib/themes";
 
-export type View = "launcher" | "room" | "review" | "terminal" | "env" | "ide" | "planning" | "board" | "chat" | "meeting" | "admin" | "floor" | "debate" | "workflows";
+export type View = "launcher" | "room" | "review" | "terminal" | "env" | "ide" | "planning" | "board" | "chat" | "meeting" | "admin" | "floor" | "debate" | "workflows" | "videos";
 
 interface State {
   roles: AgentRef[];

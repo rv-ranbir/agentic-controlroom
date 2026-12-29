@@ -1,8 +1,11 @@
+import type { Video, VideoPlan, VideoPlanning, VideoShow } from "../videoDates";
 import type { AuditEvent } from "../../harness/audit";
 import type { EffectivePolicy, ExecutionPolicy } from "../../harness/types";
 import type { ExecutionState } from "../../harness/projectHarness";
 
 export type { AuditEvent, EffectivePolicy, ExecutionPolicy, ExecutionState };
+
+export type VideoCalendarData = VideoPlan & { planning?: VideoPlanning };
 
 export interface AgentRef {
   id: string;
@@ -207,6 +210,14 @@ export interface DesktopApi {
   setRelations(projectId: string, agentId: string, managerId: string | undefined, checkerId: string): Promise<void>;
   sendTask(projectId: string, id: string, change?: string): Promise<void>;
   listTasks(projectId: string): Promise<TaskItem[]>;
+  readVideos(projectId: string): Promise<VideoCalendarData>;
+  setVideoShow(projectId: string, show: VideoShow): Promise<void>;
+  planVideos(projectId: string, from: string, days: number): Promise<void>;
+  fillVideos(projectId: string): Promise<void>;
+  editVideo(projectId: string, id: string, video: Partial<Video>): Promise<void>;
+  anotherVideo(projectId: string, id: string, note: string): Promise<void>;
+  approveVideos(projectId: string, ids: string[]): Promise<void>;
+  removeVideo(projectId: string, id: string): Promise<void>;
   createTask(projectId: string, title: string, description: string, assigneeAgentId: string | undefined, createdBy: TaskItem["createdBy"], attachments?: string[], sourcePlanningMessageId?: string): Promise<TaskItem>;
   pickAttachment(): Promise<string | null>;
   saveAttachment(projectId: string, name: string, bytes: Uint8Array): Promise<string>;
