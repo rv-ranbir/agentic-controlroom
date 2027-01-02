@@ -11,11 +11,10 @@ export function Review() {
   const selectedAgent = useStore((s) => s.selectedAgent);
   const messages = useStore((s) => s.messages);
   const branch = useStore((s) => s.branch);
-  const theme = useStore((s) => s.theme);
   const toast = useStore((s) => s.toast);
   const diff = useStore((s) => s.diff);
   const diffLoading = useStore((s) => s.diffLoading);
-  const { toggleTheme, showView, approve, reject, showToast, fetchDiff } = useStore.getState();
+  const { showView, approve, reject, showToast, fetchDiff } = useStore.getState();
   const [verdict, setVerdict] = useState<"pending" | "approved" | "rejected">("pending");
   const [diffView, setDiffView] = useState<"unified" | "split">("unified");
   const [approving, setApproving] = useState(false);
@@ -49,7 +48,6 @@ export function Review() {
         <span className="dim mono" style={{ fontSize: 10.5 }}>{project.name}{branch ? ` · ${branch}` : ""}</span>
         <div className="spacer" />
         {toast && <span className="mono dim toast">{toast}</span>}
-        <button className="pillBtn iconBtn" onClick={toggleTheme}>{theme === "light" ? "☀" : "☽"}</button>
       </header>
       <div className="rvBody">
         <div className="rvLeft">
@@ -115,7 +113,7 @@ export function Review() {
           <div className="rvActions">
             <div className="rvBtnRow">
               <button
-                className="pillBtn sageBtn mono"
+                className="pillBtn fillBtn"
                 disabled={verdict !== "pending" || approving}
                 onClick={() => {
                   setApproving(true);

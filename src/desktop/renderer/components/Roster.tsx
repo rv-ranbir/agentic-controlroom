@@ -15,7 +15,7 @@ const BUCKETS: [Bucket, string][] = [
 
 function rowMeta(agentId: string, bucket: Bucket, stateSince: Record<string, number>): { text: string; color?: string } {
   switch (bucket) {
-    case "needs": return { text: "reply ⏎" };
+    case "needs": return { text: "reply" };
     case "review": return { text: "review" };
     case "active": return { text: elapsedLabel(stateSince[agentId]), color: "var(--live)" };
     case "seen": return { text: "✓" };
@@ -33,14 +33,13 @@ export function Roster({ onAddAgent }: { onAddAgent: () => void }) {
   const stateSince = useStore((s) => s.stateSince);
   const localSeen = useStore((s) => s.localSeen);
   const localForceActive = useStore((s) => s.localForceActive);
-  const { selectAgent, toggleSplit, showView, restoreAgent, removeAgent } = useStore.getState();
+  const { selectAgent, toggleSplit, restoreAgent, removeAgent } = useStore.getState();
   const [teamsOpen, setTeamsOpen] = useState(false);
 
   return (
     <aside id="roster">
       <div id="rosterTop">
-        <button className="pillBtn ghostBtn mono" title="Back to launcher" onClick={() => showView("launcher")}>&larr;</button>
-        <span className="mono dim" style={{ fontSize: 10, letterSpacing: ".1em", textTransform: "uppercase" }}>Agents</span>
+        <strong>Agents</strong>
         <button className="pillBtn ghostBtn mono" onClick={() => setTeamsOpen(true)}>+ team</button>
         <button className="pillBtn ghostBtn mono" onClick={onAddAgent}>+ agent</button>
       </div>
@@ -67,7 +66,6 @@ export function Roster({ onAddAgent }: { onAddAgent: () => void }) {
                     <div className="mono2">{initials(a.name)}</div>
                     <div className="rInfo">
                       <div className="rTitle">{a.name}</div>
-                      {bucket !== "idle" && <div className="rSub">{project.name}</div>}
                     </div>
                     <div className="rMeta" style={meta.color ? { color: meta.color } : undefined}>{meta.text}</div>
                   </div>
@@ -89,10 +87,7 @@ export function Roster({ onAddAgent }: { onAddAgent: () => void }) {
           </details>
         )}
       </div>
-      <div id="rosterFooter" className="mono dim">
-        <span>j / k &middot; walk</span>
-        <span>{project?.agents.length ?? 0}</span>
-      </div>
+      <div id="rosterFooter" className="dim">j and k move through the list</div>
     </aside>
   );
 }

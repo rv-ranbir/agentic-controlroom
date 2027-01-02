@@ -11,7 +11,7 @@ export function Terminal() {
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
   const selectedAgent = useStore((s) => s.selectedAgent);
   const theme = useStore((s) => s.theme);
-  const { toggleTheme, showView } = useStore.getState();
+  const { showView } = useStore.getState();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -83,7 +83,6 @@ export function Terminal() {
         <span className="rvName">{agent?.name ?? selectedAgent}</span>
         <span className="dim mono" style={{ fontSize: 10.5 }}>{project.name} &middot; {project.backend}</span>
         <div className="spacer" />
-        <button className="pillBtn iconBtn" onClick={toggleTheme}>{theme === "light" ? "☀" : "☽"}</button>
       </header>
       <div className="ptBody"><div className="ptContainer" ref={containerRef} /></div>
     </div>

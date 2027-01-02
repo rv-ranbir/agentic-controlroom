@@ -1,24 +1,20 @@
-/* Neutral cards on a darker column. Color is reserved for status. */
-.taskColumns { --stop: #E98074; --queue: #8DB4E2; flex: 1; min-height: 0; display: flex; gap: 16px; padding: 20px; overflow-x: auto; background: var(--paper); }
-:root[data-theme="light"] .taskColumns { --stop: #A93226; --queue: #2B5F9E; }
-.taskColumn { flex: 1 0 290px; min-height: 0; display: flex; flex-direction: column; background: var(--sink); border: 1px solid var(--rule); border-radius: 12px; }
-.taskColumn h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 16px 10px; font: 700 14px var(--font-body); color: var(--ink); }
+/* Raised cards straight on the page. Color is reserved for status. */
+.taskColumns { --stop: #E98074; flex: 1; min-height: 0; display: flex; gap: 16px; padding: 20px; overflow-x: auto; background: var(--paper); }
+:root[data-theme="light"] .taskColumns { --stop: #A93226; }
+.taskColumn { flex: 1 0 290px; min-height: 0; display: flex; flex-direction: column; }
+.taskColumn h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px 10px; font: 700 14px var(--font-body); color: var(--ink); }
 .taskColumn h2 span { padding: 1px 8px; border-radius: 999px; background: var(--ink-16); font-size: 12px; }
 .taskList { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 12px 14px; scrollbar-width: thin; scrollbar-color: var(--ink-34) transparent; }
 .boardEmpty { padding: 16px 8px; font-size: 13px; line-height: 1.6; color: var(--ink-70); }
 .boardEmpty strong { font-weight: 600; color: var(--ink); }
 
-.taskCard { --state: var(--ink-70); flex-shrink: 0; padding: 12px 14px; background: color-mix(in srgb, var(--ink) 7%, var(--deck)); border: 1px solid var(--rule); border-left: 4px solid var(--state); border-radius: 10px; color: var(--ink); font: 13px/1.45 var(--font-body); }
-:root[data-theme="light"] .taskCard { background: color-mix(in srgb, white 60%, var(--paper)); }
-.taskCard.is-you { --state: var(--signal); border-color: var(--signal); }
+.taskCard { --state: var(--ink-70); flex-shrink: 0; padding: 12px 14px; background: var(--deck); border-radius: 14px; box-shadow: var(--raise-sm); color: var(--ink); font: 13px/1.45 var(--font-body); }
+.taskCard.is-you { --state: var(--signal); box-shadow: inset 4px 0 0 var(--signal), var(--raise-sm); }
 .taskCard.is-working { --state: var(--live); }
-.taskCard.is-done { --state: var(--live); border-left-color: var(--rule); }
 .taskCard.is-stopped { --state: var(--stop); }
-.taskCard.is-line { --state: var(--queue); }
 .taskTop { display: flex; align-items: center; gap: 8px; }
-.taskState { padding: 2px 9px; border: 1px solid var(--state); border-radius: 999px; font-size: 11.5px; font-weight: 700; color: var(--state); }
-.is-you .taskState, .is-working .taskState, .is-stopped .taskState { background: var(--state); color: var(--sink); }
-:root[data-theme="light"] :is(.is-you, .is-working, .is-stopped) .taskState { color: #fff; }
+.taskState { font-size: 12px; font-weight: 700; color: var(--state); }
+.is-you .taskState { padding: 2px 9px; border-radius: 999px; background: var(--signal); color: var(--on-signal); }
 .taskKind { font-size: 11.5px; font-weight: 700; color: var(--ink-70); }
 .taskRemove { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-70); font-size: 17px; line-height: 1; cursor: pointer; }
 .taskRemove:hover { background: var(--ink-16); color: var(--ink); }
@@ -37,8 +33,8 @@
 .taskMore summary { width: fit-content; color: var(--ink-70); cursor: pointer; }
 .taskMore summary:hover { color: var(--ink); }
 .taskMore label { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 8px; margin-top: 6px; color: var(--ink-70); }
-.taskMore select, .taskAnswer textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; }
-.taskText { margin-top: 6px; padding: 8px 10px; max-height: 200px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); border-radius: 6px; scrollbar-width: thin; }
+.taskMore select, .taskAnswer textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; color: var(--ink); background: var(--sink); border: 0; border-radius: 10px; box-shadow: var(--press); }
+.taskText { margin-top: 6px; padding: 8px 10px; max-height: 200px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sink); border-radius: 10px; scrollbar-width: thin; }
 .taskAnswer { margin-top: 8px; }
 .taskAnswer ol { margin: 0 0 10px; padding-left: 20px; }
 .taskAnswer li { margin-top: 3px; }
@@ -46,10 +42,9 @@
 .taskAnswer textarea { resize: vertical; }
 .taskAnswer textarea::placeholder { color: var(--ink-70); }
 .taskActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.taskFoot { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.taskFoot { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .taskWho { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; }
 .taskWho small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-70); }
-.taskCard .pillBtn:not(.fillBtn) { border-color: var(--ink-34); }
 .taskCard .pillBtn { padding: 5px 13px; font: 600 12.5px var(--font-body); }
 
 .relationsTable { width: 100%; border-collapse: collapse; font-size: 12.5px; }

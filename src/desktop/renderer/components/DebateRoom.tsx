@@ -11,7 +11,7 @@ export function DebateRoom() {
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
   const messages = useStore((s) => s.messages);
   const running = useStore((s) => !!s.runningKeys[selectedProjectId ?? ""]);
-  const { showView, showToast } = useStore.getState();
+  const { showToast } = useStore.getState();
 
   const [analysts, setAnalysts] = useState<Set<string>>(new Set());
   const [manager, setManager] = useState<string | null>(null);
@@ -29,9 +29,6 @@ export function DebateRoom() {
     return (
       <div className="viewRoot workspaceView viewDebateRoom">
       <TopBar />
-        <header className="rvHeader">
-          <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        </header>
         <div className="rvEmpty">No project selected.</div>
       </div>
     );
@@ -74,15 +71,10 @@ export function DebateRoom() {
   return (
     <div className="viewRoot workspaceView viewDebateRoom">
       <TopBar />
-      <header className="rvHeader">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        <span className="rvName">{project.name}</span>
-        <span className="dim mono" style={{ fontSize: 10.5 }}>Debate room</span>
-      </header>
 
 
       {!startedTs && (
-        <div className="sessionSetup"><div className="sessionSetupIntro"><span className="dim">Team collaboration</span><h1>Compare perspectives, reach a decision</h1><p>Choose two or more analysts and a separate manager to review their arguments.</p></div>
+        <div className="sessionSetup"><div className="sessionSetupIntro"><h1>Compare perspectives, reach a decision</h1><p>Choose two or more analysts and a separate manager to review their arguments.</p></div>
           <AgentPicker agents={project.agents} value={analysts} onToggle={toggleAnalyst} blocked={manager??undefined} label="Analysts" />
           <label className="sessionManager"><span>Manager · reviews the outcome</span><select className="fInput" aria-label="Debate manager" value={manager??''} onChange={e=>setManager(e.target.value||null)}><option value="">Choose a manager</option>{project.agents.filter(a=>!analysts.has(a.id)).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
           <div className="fField">

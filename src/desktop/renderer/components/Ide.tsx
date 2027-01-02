@@ -10,7 +10,7 @@ interface Entry { name: string; path: string; isDir: boolean }
 export function Ide() {
   const selectedProjectId = useStore((s) => s.selectedProjectId);
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
-  const { showView, showToast } = useStore.getState();
+  const { showToast } = useStore.getState();
 
   const draft = editorDrafts.get(selectedProjectId ?? "");
   const readRequest = useRef(0);
@@ -88,9 +88,6 @@ export function Ide() {
     return (
       <div className="viewRoot workspaceView viewIde">
       <TopBar />
-        <header className="rvHeader">
-          <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        </header>
         <div className="rvEmpty">No project selected.</div>
       </div>
     );
@@ -118,9 +115,7 @@ export function Ide() {
     <div className="viewRoot workspaceView viewIde">
       <TopBar />
       <header className="rvHeader">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        <span className="rvName">{project.name}</span>
-        <span className="dim mono" style={{ fontSize: 10.5 }}>Files</span>
+        <span className="rvName">Files</span>
         <div className="spacer" />
         {filePath && (
           <>

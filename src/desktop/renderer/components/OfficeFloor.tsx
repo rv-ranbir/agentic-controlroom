@@ -422,11 +422,9 @@ export function OfficeFloor() {
     <div className="viewRoot officeView">
       <TopBar />
       <header className="rvHeader">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        <span className="rvName">{project.name}</span>
+        <span className="rvName">Office</span>
         <button className="pillBtn ghostBtn" aria-pressed={campusMode} onClick={()=>{setCampusMode(!campusMode);setSelectedAgent(null);}}>3D office</button>
-        <span className="dim mono" style={{ fontSize: 10.5 }}>Office</span>
-        <span className="dim mono rvHeaderStats">{agents.length} agent{agents.length === 1 ? "" : "s"} · {sessions.length} active session{sessions.length === 1 ? "" : "s"}</span>
+        <span className="dim rvHeaderStats">{agents.length} agent{agents.length === 1 ? "" : "s"} · {sessions.length} active session{sessions.length === 1 ? "" : "s"}</span>
       </header>
       {settingsOpen && <OfficeSettings key={project.id} projectId={project.id} preferences={preferences} agents={agents} homes={slots} layoutLocked={sessions.length>0} onSave={p=>{if([...arrangeDesks(baseSlots,p.desks)].some(([id,slot])=>slots.get(id)!==slot)||JSON.stringify(p.roomOrder)!==JSON.stringify(preferences.roomOrder)){anchorRef.current.clear();for(const el of itemRefs.current.values()){el.getAnimations().forEach(a=>a.cancel());delete el.dataset.walking;el.style.transform="";}}setPreferences(p);}} onClose={()=>setSettingsOpen(false)} />}
       <div className="officeStudio" data-labels={preferences.labels} data-motion-paused={motionPaused}>

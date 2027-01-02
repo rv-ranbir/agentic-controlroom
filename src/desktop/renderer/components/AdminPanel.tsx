@@ -136,15 +136,14 @@ export function AdminPanel() {
     <div className="viewRoot settingsRoot">
       <header className="rvHeader">
         <button className="pillBtn ghostBtn mono" onClick={() => showView("launcher")}>&larr; back</button>
-        <span className="rvName">Settings</span>
       </header>
       <div className="settingsScroll"><main className="settingsContent">
-        <div className="settingsIntro"><span className="settingsEyebrow">Agent Room / Preferences</span><h1>Workspace settings</h1><p>Choose your workspace’s appearance and how your agents use context.</p></div>
+        <div className="settingsIntro"><h1>Settings</h1><p>Choose your workspace’s appearance and how your agents use context.</p></div>
         <LoginsCard allowed={config.globalAllowlist} />
         <div className="settingsGrid">
         <AppearanceSettings />
         <section aria-label="Token saving" className="settingsCard savingCard">
-          <div className="settingsCardHeading"><div><span className="settingsEyebrow">Efficiency</span><h2>Token saving</h2></div><span className="settingsBadge">Experimental</span></div>
+          <div className="settingsCardHeading"><div><h2>Token saving</h2></div><span className="settingsBadge">Experimental</span></div>
           <p className="settingsDescription">Give your agents the same data in a smaller format.</p>
           <label className="savingControl">
             <input aria-label="Save tokens (experimental)" type="checkbox" checked={config.tokenSaving} disabled={saving} onChange={async e => {

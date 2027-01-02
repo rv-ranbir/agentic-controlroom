@@ -10,14 +10,13 @@ export function Rail() {
   // array every call defeats useSyncExternalStore's snapshot check and causes
   // an infinite render loop (React error #185). Derive via useMemo instead.
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
-  const selectedAgent = useStore((s) => s.selectedAgent);
   const agentIds = useMemo(() => project?.agents.map((a) => a.id) ?? [], [project]);
   const agentIdsKey = agentIds.join(",");
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const draw = () => drawRail(canvas, agentIds, selectedAgent);
+    const draw = () => drawRail(canvas, agentIds);
     window.addEventListener("resize", draw);
 
     if (REDUCED_MOTION) {
@@ -30,7 +29,7 @@ export function Rail() {
     loop();
     return () => { window.removeEventListener("resize", draw); cancelAnimationFrame(raf); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentIdsKey, selectedAgent]);
+  }, [agentIdsKey]);
 
   return (
     <div id="rail"><canvas id="railCanvas" ref={canvasRef} /></div>

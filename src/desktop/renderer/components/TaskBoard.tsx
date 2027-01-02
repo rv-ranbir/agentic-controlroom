@@ -28,7 +28,7 @@ function stateOf(t: TaskItem): { id: "you" | "working" | "stopped" | "line" | "d
 export function TaskBoard() {
   const selectedProjectId = useStore((s) => s.selectedProjectId);
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
-  const { showView, showToast } = useStore.getState();
+  const { showToast } = useStore.getState();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [open, setOpen] = useState<"task" | "goal" | "team" | null>(null);
   const [asking, setAsking] = useState<string[]>([]); // agents waiting for permission
@@ -50,9 +50,6 @@ export function TaskBoard() {
     return (
       <div className="viewRoot workspaceView viewTaskBoard">
       <TopBar />
-        <header className="rvHeader">
-          <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        </header>
         <div className="rvEmpty">No project selected.</div>
       </div>
     );
@@ -191,7 +188,7 @@ export function TaskBoard() {
           <span className="taskWho">{agent?.name ?? "Unassigned"}{agent && checker && <small>Checker: {name(checker)}</small>}</span>
           {(t.running || (t.queued && t.waiting !== "owner" && state.id !== "idle")) && <button className="pillBtn" onClick={() => void act(() => api.pauseTask(project.id, t.id))}>pause</button>}
           {t.assigneeAgentId && !t.running && !t.queued && t.waiting !== "owner" && (
-            <button className={`pillBtn${t.status === "done" ? "" : " fillBtn"}`} onClick={() => void send(t)}>{t.status === "done" ? "run again" : "send"}</button>
+            <button className="pillBtn" onClick={() => void send(t)}>{t.status === "done" ? "run again" : "send"}</button>
           )}
         </footer>
       </article>
@@ -202,9 +199,7 @@ export function TaskBoard() {
     <div className="viewRoot workspaceView viewTaskBoard">
       <TopBar />
       <header className="rvHeader">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        <span className="rvName">{project.name}</span>
-        <span className="dim mono" style={{ fontSize: 10.5 }}>Task board</span>
+        <span className="rvName">Task board</span>
         <div className="spacer" />
         <button className="pillBtn ghostBtn mono" onClick={() => setOpen("team")}>team</button>
         <button className="pillBtn ghostBtn mono" onClick={() => setOpen("task")}>+ task</button>

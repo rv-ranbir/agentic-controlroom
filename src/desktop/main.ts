@@ -2445,7 +2445,7 @@ app.whenReady().then(() => {
     width: 1440,
     height: 920,
     title: "Agentic Control Room",
-    backgroundColor: "#1B1814",
+    backgroundColor: "#25211C",
     webPreferences: { preload: join(__dirname, "preload.cjs") },
   });
   win.webContents.on('will-frame-navigate',event=>{if(!event.isMainFrame&&event.url!=='about:srcdoc'&&event.url!=='about:blank')event.preventDefault();});

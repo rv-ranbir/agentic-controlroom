@@ -21,16 +21,12 @@ const TABS: { id: Tab; label: string }[] = [
 export function Environment() {
   const selectedProjectId = useStore((s) => s.selectedProjectId);
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
-  const { showView } = useStore.getState();
   const [tab, setTab] = useState<Tab>("terminal");
 
   if (!project) {
     return (
       <div className="viewRoot workspaceView viewEnvironment">
       <TopBar />
-        <header className="rvHeader">
-          <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        </header>
         <div className="rvEmpty">No project selected.</div>
       </div>
     );
@@ -39,11 +35,6 @@ export function Environment() {
   return (
     <div className="viewRoot workspaceView viewEnvironment">
       <TopBar />
-      <header className="rvHeader">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        <span className="rvName">{project.name}</span>
-        <span className="dim mono" style={{ fontSize: 10.5 }}>Environment</span>
-      </header>
       <div className="segGroup environmentTabs" role="tablist" aria-label="Environment tools">
         {TABS.map((t) => (
           <button type="button" role="tab" aria-selected={tab === t.id} key={t.id} className={`segOpt${tab === t.id ? " on" : ""}`} onClick={() => setTab(t.id)}>{t.label}</button>

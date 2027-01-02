@@ -196,7 +196,7 @@ function ReviewDiffBlock({ agentId, agentName }: { agentId: string; agentName: s
         {verdict === "pending" && (
           <div className="diffFooter">
             <button
-              className="pillBtn sageBtn mono"
+              className="pillBtn fillBtn"
               disabled={busy}
               onClick={() => {
                 setBusy(true);

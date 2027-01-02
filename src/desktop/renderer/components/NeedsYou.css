@@ -1,9 +1,9 @@
-.needs { margin: 0 0 24px; font: 13px/1.45 var(--font-body); color: var(--ink); }
+.needs { margin: 0 0 30px; padding: 16px 18px 6px; border-radius: 18px; background: var(--deck); box-shadow: var(--raise); font: 13px/1.45 var(--font-body); color: var(--ink); }
 .needs h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 600 14px var(--font-body); }
-.needs h2 span { padding: 0 8px; border: 1px solid var(--signal); border-radius: 999px; font-size: 12px; color: var(--signal); }
+.needs h2 span { padding: 0 8px; border-radius: 999px; font-size: 12px; background: var(--signal); color: var(--on-signal); }
 .needs p { margin: 0; color: var(--ink-70); }
 .needs ul { margin: 0; padding: 0; list-style: none; }
-.needs li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.needs li { display: flex; align-items: center; gap: 8px; padding: 11px 0; border-top: 1px solid var(--rule); }
 .needText { flex: 1; min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere; }
 .needText small { font-size: 12px; color: var(--ink-70); }
 .needText b { font-weight: 700; color: var(--signal); }

@@ -11,7 +11,7 @@ export function MeetingRoom() {
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
   const messages = useStore((s) => s.messages);
   const running = useStore((s) => !!s.runningKeys[selectedProjectId ?? ""]);
-  const { showView, showToast, setActiveRoomRoster } = useStore.getState();
+  const { showToast, setActiveRoomRoster } = useStore.getState();
 
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [topic, setTopic] = useState("");
@@ -28,9 +28,6 @@ export function MeetingRoom() {
     return (
       <div className="viewRoot workspaceView viewMeetingRoom">
       <TopBar />
-        <header className="rvHeader">
-          <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        </header>
         <div className="rvEmpty">No project selected.</div>
       </div>
     );
@@ -59,15 +56,10 @@ export function MeetingRoom() {
   return (
     <div className="viewRoot workspaceView viewMeetingRoom">
       <TopBar />
-      <header className="rvHeader">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        <span className="rvName">{project.name}</span>
-        <span className="dim mono" style={{ fontSize: 10.5 }}>Meeting room</span>
-      </header>
 
 
       {!startedTs && (
-        <div className="sessionSetup"><div className="sessionSetupIntro"><span className="dim">Team collaboration</span><h1>Bring the right people together</h1><p>Choose at least two agents and give them a focused topic.</p></div>
+        <div className="sessionSetup"><div className="sessionSetupIntro"><h1>Bring the right people together</h1><p>Choose at least two agents and give them a focused topic.</p></div>
           <AgentPicker agents={project.agents} value={picked} onToggle={toggle} label="Participants" />
           <div className="fField">
             <span className="fLabel">Topic</span>

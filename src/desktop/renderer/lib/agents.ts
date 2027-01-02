@@ -4,7 +4,7 @@ import { isQuestionLike } from "../../../orchestrator/needsInput";
 const IDENT = ["--i0", "--i1", "--i2", "--i3", "--i4", "--i5", "--i6", "--i7"];
 
 export function colorFor(agentId: string): string {
-  if (agentId === "user") return "var(--signal)";
+  if (agentId === "user") return "var(--rule)";
   if (agentId === "system" || agentId === "orchestrator") return "var(--ink-50)";
   let h = 0;
   for (const ch of agentId) h = (h * 31 + ch.charCodeAt(0)) | 0;

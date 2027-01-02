@@ -13,7 +13,7 @@ export function AppearanceSettings() {
   const [projectId, setProjectId] = useState(selectedProjectId ?? projects[0]?.id ?? "");
   const projectPreset = projectId ? projectThemePresets[projectId] : undefined;
   return <section className="settingsCard appearanceCard">
-    <div className="settingsCardHeading"><div><span className="settingsEyebrow">Personalize</span><h2>Appearance</h2></div><div className="settingsMode" aria-label="Colour mode">
+    <div className="settingsCardHeading"><div><h2>Appearance</h2></div><div className="settingsMode" aria-label="Colour mode">
       {(["light", "dark"] as const).map(mode => <button type="button" key={mode} aria-pressed={theme === mode} onClick={() => theme !== mode && toggleTheme()}><span aria-hidden="true">{mode === 'light' ? '☀' : '☾'}</span> {mode === 'light' ? 'Light' : 'Dark'}</button>)}
     </div></div>
     <p className="settingsDescription">A familiar workspace, with a palette that feels right.</p>
