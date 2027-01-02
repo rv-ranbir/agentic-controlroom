@@ -33,7 +33,7 @@ interface State {
   activityLog: Record<string, { ts: string; agentId: string; kind: "tool"; text: string; raw?: string }[]>;
   diff: DiffResult | null;
   diffLoading: boolean;
-  projectStats: Record<string, { blocked: number; lastActivityAt: number }>;
+  projectStats: Record<string, { lastActivityAt: number }>;
   composerQueue: Record<string, string[]>; // key: `${projectId}:${agentId||""}` — messages waiting for the target to go idle
   needsInputCounts: Record<string, number>; // M8 adaptive model suggestion: consecutive needs-input cycles per agent
   modelSuggestion: Record<string, string>; // agentId -> suggested stronger model, once offered

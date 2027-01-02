@@ -136,7 +136,7 @@ export function createBoard(host: BoardHost) {
     const goal = root(tasks, t);
     const wrong = problem(projectId, t) ?? (actor ? undefined : "The agent for this step is no longer in the team.");
     if (wrong || (goal.runs ?? 0) >= LIMITS.runs) {
-      const note = wrong ?? `Paused after ${LIMITS.runs} agent runs. Press send to allow ${LIMITS.runs} more.`;
+      const note = wrong ? `Stopped: ${wrong}` : `Paused after ${LIMITS.runs} agent runs. Press send to allow ${LIMITS.runs} more.`;
       edit(projectId, id, (x, all) => { (wrong ? x : root(all, x)).note = note; for (const s of wrong ? [x] : subtree(all, root(all, x))) s.queued = false; });
       host.notify(projectId, `${t.title}: ${note}`);
       return;

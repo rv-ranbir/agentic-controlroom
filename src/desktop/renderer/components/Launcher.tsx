@@ -4,6 +4,7 @@ import { fuzzyMatch } from "../lib/fuzzy";
 import { elapsedLabel } from "../lib/agents";
 import { LoginStrip } from "./Logins";
 import { GithubPanel } from "./GithubPanel";
+import { NeedsYou } from "./NeedsYou";
 import type { Project } from "../types";
 
 const ZONES: NonNullable<Project["zone"]>[] = ["Work", "Personal", "Side"];
@@ -38,7 +39,6 @@ function LnItem({ p, withBadge, withZone }: { p: Project; withBadge?: boolean; w
           {ZONES.map((z) => <option key={z} value={z}>{z}</option>)}
         </select>
       )}
-      {stats && stats.blocked > 0 && <span className="pill on">{stats.blocked} blocked</span>}
       {withBadge && (
         <span className="liMeta">
           {p.agents.length} agent{p.agents.length === 1 ? "" : "s"} · {p.backend}
@@ -117,6 +117,7 @@ export function Launcher({ onNewAgent }: { onNewAgent: () => void }) {
             </button>
           </div>
           <p className="lnSub dim">Open a workspace, assemble a team and keep its work in one place.</p>
+          {projects.length > 0 && <NeedsYou />}
           <LoginStrip />
 
           {projects.length > 0 && (

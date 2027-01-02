@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld("api", {
   gitBranch: (path: string) => ipcRenderer.invoke("git:branch", path),
   getDiff: (path: string) => ipcRenderer.invoke("room:diff", path),
   getProjectStats: () => ipcRenderer.invoke("projects:stats"),
+  listNeeds: () => ipcRenderer.invoke("needs:list"),
+  clearNeed: (projectId: string, agentId: string) => ipcRenderer.invoke("needs:clear", { projectId, agentId }),
   approveDiff: (projectId: string, agentId: string) => ipcRenderer.invoke("room:approve", { projectId, agentId }),
   getCommits: (projectId: string) => ipcRenderer.invoke("room:commits", projectId),
   getCommitDiff: (projectId: string, agentId: string, sha: string) => ipcRenderer.invoke("room:commitDiff", { projectId, agentId, sha }),

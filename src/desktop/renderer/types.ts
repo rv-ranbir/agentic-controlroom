@@ -175,7 +175,9 @@ export interface DesktopApi {
   runTask(projectId: string, task: string): Promise<void>;
   sendToAgent(projectId: string, agentId: string, prompt: string): Promise<void>;
   pauseAgent(projectId: string, agentId: string): Promise<boolean>;
-  getProjectStats(): Promise<Record<string, { blocked: number; lastActivityAt: number }>>;
+  getProjectStats(): Promise<Record<string, { lastActivityAt: number }>>;
+  listNeeds(): Promise<import("../needsYou").Need[]>;
+  clearNeed(projectId: string, agentId: string): Promise<void>;
   approveDiff(projectId: string, agentId: string): Promise<{ sha: string; message: string }>;
   getCommits(projectId: string): Promise<CommitRecord[]>;
   getCommitDiff(projectId: string, agentId: string, sha: string): Promise<DiffResult>;

@@ -1,0 +1,13 @@
+.needs { margin: 0 0 24px; font: 13px/1.45 var(--font-body); color: var(--ink); }
+.needs h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 600 14px var(--font-body); }
+.needs h2 span { padding: 0 8px; border: 1px solid var(--signal); border-radius: 999px; font-size: 12px; color: var(--signal); }
+.needs p { margin: 0; color: var(--ink-70); }
+.needs ul { margin: 0; padding: 0; list-style: none; }
+.needs li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.needText { flex: 1; min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere; }
+.needText small { font-size: 12px; color: var(--ink-70); }
+.needText b { font-weight: 700; color: var(--signal); }
+.is-stopped .needText b { color: var(--ink); }
+.needText strong { font-weight: 600; font-size: 14px; }
+.needText span { color: var(--ink-70); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.needs li .pillBtn { flex-shrink: 0; padding: 5px 13px; font: 600 12.5px var(--font-body); }
