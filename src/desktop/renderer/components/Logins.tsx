@@ -104,7 +104,7 @@ export function LoginsCard({ allowed }: { allowed: string[] }) {
   return (
     <section aria-label="Logins" className="settingsCard loginsCard">
       <div className="settingsCardHeading">
-        <div><span className="settingsEyebrow">Accounts</span><h2>Logins</h2></div>
+        <div><h2>Logins</h2></div>
         <button type="button" className="pillBtn ghostBtn mono" disabled={checking} onClick={async () => { setChecking(true); await refresh(); setChecking(false); }}>{checking ? "checking…" : "check again"}</button>
       </div>
       <p className="settingsDescription">Sign in once. Every project and agent on this computer can then use it.</p>

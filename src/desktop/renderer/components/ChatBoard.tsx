@@ -10,7 +10,6 @@ export function ChatBoard() {
   const selectedProjectId = useStore((s) => s.selectedProjectId);
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
   const messages = useStore((s) => s.messages);
-  const { showView } = useStore.getState();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -24,9 +23,6 @@ export function ChatBoard() {
     return (
       <div className="viewRoot workspaceView viewChatBoard">
       <TopBar />
-        <header className="rvHeader">
-          <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        </header>
         <div className="rvEmpty">No project selected.</div>
       </div>
     );
@@ -51,12 +47,7 @@ export function ChatBoard() {
   return (
     <div className="viewRoot workspaceView viewChatBoard">
       <TopBar />
-      <header className="rvHeader">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        <span className="rvName">{project.name}</span>
-        <span className="dim mono" style={{ fontSize: 10.5 }}>Chat board &middot; everyone sees this</span>
-      </header>
-      <div className="conversationContext">Shared with all {project.agents.length} agents in this project</div>
+      <div className="conversationContext">Everyone in this project sees this: you and {project.agents.length} agent{project.agents.length === 1 ? "" : "s"}</div>
       <div className="conversationHistory" ref={scrollRef} onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<80;}} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "20px" }}>
         {messages.length === 0 && <EmptyState title="Keep your team in the loop" description="Share context, decisions and updates here. Every agent in this project can see the conversation." />}
         {messages.map((m, i) => {

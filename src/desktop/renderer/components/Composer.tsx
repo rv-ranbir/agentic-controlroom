@@ -169,7 +169,7 @@ export function Composer() {
           {transcribing ? "…" : recording ? "stop" : "mic"}
         </button>
         <textarea
-          className="composerInput mono"
+          className="composerInput"
           rows={Math.min(8, Math.max(1, text.split("\n").length, Math.ceil(text.length / 110)))}
           {...fileInputHandlers(addFiles)}
           placeholder={placeholder}
@@ -186,7 +186,7 @@ export function Composer() {
         />
         <button className="pillBtn sendBtn mono" disabled={!canSend} onClick={() => void submit()}>{sendLabel}</button>
       </div>
-      <div className="hintRow dim mono">&crarr; {busy ? "queue" : "send"} &middot; shift+&crarr; new line &middot; drop or paste files &middot; esc roster</div>
+      <div className="hintRow dim">Shift+Enter for a new line. Drop or paste files.</div>
       {libOpen && <PromptLibraryModal onClose={() => { setLibOpen(false); setPrompts(loadPrompts()); }} />}
     </div>
   );

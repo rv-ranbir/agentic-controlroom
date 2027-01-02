@@ -1,25 +1,25 @@
 /* Same rule as the board: color means status only. */
-.viewVideos { --stop: #E98074; --queue: #8DB4E2; }
-:root[data-theme="light"] .viewVideos { --stop: #A93226; --queue: #2B5F9E; }
+.viewVideos { --stop: #E98074; }
+:root[data-theme="light"] .viewVideos { --stop: #A93226; }
 .viewVideos .is-idea, .viewVideos .is-you { --state: var(--signal); }
-.viewVideos .is-working, .viewVideos .is-done { --state: var(--live); }
-.viewVideos .is-line { --state: var(--queue); }
+.viewVideos .is-working { --state: var(--live); }
 .viewVideos .is-stopped { --state: var(--stop); }
-.videoNotice { display: flex; align-items: center; gap: 14px; margin: 14px 20px 0; padding: 10px 14px; background: var(--deck); border: 1px solid var(--rule); border-left: 4px solid var(--state, var(--ink-70)); border-radius: 10px; font: 13px/1.45 var(--font-body); }
+.videoNotice { display: flex; align-items: center; gap: 14px; margin: 14px 20px 0; padding: 10px 14px; background: var(--deck); border-left: 4px solid var(--state, var(--ink-70)); border-radius: 12px; box-shadow: var(--raise-sm); font: 13px/1.45 var(--font-body); }
 .videoNotice span { flex: 1; overflow-wrap: anywhere; }
 .videoWeeks { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 28px; scrollbar-width: thin; scrollbar-color: var(--ink-34) transparent; }
 .videoEarlier { margin-bottom: 14px; }
 .videoWeek + .videoWeek { margin-top: 24px; }
 .videoWeek h2 { margin: 0 0 10px; font: 700 14px var(--font-body); }
 .videoDays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-.videoDay { min-height: 150px; padding: 8px; background: var(--sink); border: 1px solid var(--rule); border-radius: 10px; }
-.videoDay.is-today { border-color: var(--ink-70); }
+.videoDay { min-height: 150px; padding: 8px; background: var(--sink); border-radius: 14px; }
+.videoDay.is-today { box-shadow: var(--press); }
+.videoDay.is-today .videoDate { color: var(--signal); }
 .videoDay.is-past .videoDate { color: var(--ink-70); font-weight: 500; }
 .videoDate { display: flex; justify-content: space-between; padding: 2px 4px 8px; font: 600 12.5px var(--font-body); }
-.videoCard { --state: var(--ink-70); display: block; width: 100%; padding: 9px 10px; text-align: left; cursor: pointer; color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, var(--deck)); border: 1px solid var(--rule); border-left: 4px solid var(--state); border-radius: 8px; font: 13px/1.4 var(--font-body); }
-:root[data-theme="light"] .videoCard { background: color-mix(in srgb, white 60%, var(--paper)); }
-.videoCard:hover { border-color: var(--state); }
-.videoCard:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
+.videoCard { --state: var(--ink-70); display: block; width: 100%; padding: 9px 10px; text-align: left; cursor: pointer; color: var(--ink); background: var(--deck); border: 0; border-radius: 12px; box-shadow: var(--raise-sm); font: 13px/1.4 var(--font-body); }
+.videoCard:hover { background: color-mix(in srgb, var(--ink) 6%, var(--deck)); }
+.videoCard:active { box-shadow: var(--press); }
+.videoCard:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 .videoCard + .videoCard { margin-top: 8px; }
 .videoCard strong { display: block; margin: 4px 0; font-weight: 700; overflow-wrap: anywhere; }
 .videoCard.is-empty strong { font-weight: 500; color: var(--ink-70); }
@@ -31,14 +31,12 @@
 .viewVideos .dialogBox { width: min(560px, calc(100vw - 32px)); max-height: 90dvh; overflow-y: auto; font: 13px/1.5 var(--font-body); }
 .viewVideos .dialogBox textarea.fInput { font-family: var(--font-body); }
 .viewVideos .dialogBox .fField { display: block; margin-bottom: 14px; }
-.viewVideos input:is([type="date"], [type="time"]) { color-scheme: dark; }
-:root[data-theme="light"] .viewVideos input:is([type="date"], [type="time"]) { color-scheme: light; }
 .videoRow { display: flex; gap: 10px; }
 .videoRow .fField { flex: 1; min-width: 0; }
 .videoChoices { margin: 0 0 14px; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .videoChoices legend { margin-bottom: 6px; }
 .videoChoices label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.videoChoices input { accent-color: var(--live); }
+.videoChoices input { accent-color: var(--signal); }
 .videoHint { font-size: 12.5px; }
 .videoStateLine { width: fit-content; margin: 0 0 12px; font-weight: 700; color: var(--state, var(--ink-70)); }
 .videoTitle { margin: 0 0 8px; font: 700 17px/1.3 var(--font-body); }

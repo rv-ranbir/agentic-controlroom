@@ -5,6 +5,7 @@ import { bucketOf, colorFor, CONTEXT_WARN_CHARS, elapsedLabel, initials, transcr
 import { useNow } from "../lib/useNow";
 import { NewTaskModal } from "./TaskBoard";
 import { ContextInspector } from "./ContextInspector";
+import { MoreMenu } from "./MoreMenu";
 
 const PIP_COLOR: Record<Bucket, string> = {
   needs: "var(--signal)", review: "var(--ink)", active: "var(--live)", seen: "var(--rule)", idle: "var(--ink-34)",
@@ -40,8 +41,8 @@ export function AgentHeader({ onOpenReview, agentId, interactive = true }: { onO
       <div id="agentHeader">
         <div className="monogram mono">RM</div>
         <div className="ahInfo">
-          <div className="ahTitleRow"><span className="identDot" style={{ background: "var(--rule)" }} /><span className="ahTask">Room</span></div>
-          <div className="mono dim ahMeta">no project selected</div>
+          <div className="ahTitleRow"><span className="ahTask">Room</span></div>
+          <div className="dim ahMeta">no project selected</div>
         </div>
       </div>
     );
@@ -50,10 +51,9 @@ export function AgentHeader({ onOpenReview, agentId, interactive = true }: { onO
   if (!selectedAgent) {
     return (
       <div id="agentHeader">
-        <div className="monogram mono" style={{ background: "var(--sink)" }}>RM</div>
         <div className="ahInfo">
-          <div className="ahTitleRow"><span className="identDot" style={{ background: "var(--rule)" }} /><span className="ahTask">Room — {project.name}</span></div>
-          <div className="mono dim ahMeta">shared chatroom · runs this project's workflow</div>
+          <div className="ahTitleRow"><span className="ahTask">Room</span></div>
+          <div className="dim ahMeta">Everyone in the project. A task here runs the workflow.</div>
         </div>
       </div>
     );
@@ -81,10 +81,9 @@ export function AgentHeader({ onOpenReview, agentId, interactive = true }: { onO
       <div className="monogram mono" style={{ background: colorFor(selectedAgent) }}>{agent ? initials(agent.name) : "?"}</div>
       <div className="ahInfo">
         <div className="ahTitleRow">
-          <span className="identDot" style={{ background: colorFor(selectedAgent) }} />
           <span className="ahTask">{agent?.name ?? selectedAgent}</span>
         </div>
-        <div className="mono dim ahMeta">{project.name} · {project.backend}</div>
+        <div className="dim ahMeta">{agent?.provider ?? project.backend}</div>
       </div>
       <div className="ahRight">
         <div className="statePip">
@@ -99,28 +98,25 @@ export function AgentHeader({ onOpenReview, agentId, interactive = true }: { onO
             <span className="x" onClick={() => dismissModelSuggestion(selectedAgent)}>&times;</span>
           </span>
         )}
-        {interactive && bucket === "review" && <button className="pillBtn ghostBtn mono" onClick={onOpenReview}>review &rarr;</button>}
-        {interactive && <button className="pillBtn ghostBtn mono" onClick={toggleRawMode}>{rawMode ? "raw" : "structured"}</button>}
       </div>
       {interactive && (
         <div className="ahActions">
-          <button className="pillBtn ghostBtn mono" onClick={() => { togglePaused(selectedAgent); showToast(`${paused ? "Resumed" : "Paused"} · ${agent?.name}`); }}>
+          <button className="pillBtn ghostBtn" onClick={() => { togglePaused(selectedAgent); showToast(`${paused ? "Resumed" : "Paused"} · ${agent?.name}`); }}>
             {paused ? "resume" : "pause"}
           </button>
-          <button className="pillBtn ghostBtn mono" disabled title="Reassign is not available yet">reassign</button>
-          <button className="pillBtn ghostBtn mono" disabled title="Fork is not available yet">fork</button>
-          <button className="pillBtn ghostBtn mono" onClick={() => showView("terminal")}>terminal ↗</button>
-          <button className="pillBtn ghostBtn mono" onClick={() => setTaskModalOpen(true)}>+ task</button>
-          <button className="pillBtn ghostBtn mono" onClick={() => setContextInspectorOpen(true)}>context</button>
-          <button className="pillBtn ghostBtn mono" title="Hide this agent; you can restore it later" onClick={() => void archiveAgent(selectedAgent)}>archive</button>
-          <button className="pillBtn ghostBtn mono" title="Delete this agent for good" onClick={() => void removeAgent(selectedAgent)}>delete</button>
+          <button className="pillBtn ghostBtn" onClick={() => setTaskModalOpen(true)}>+ task</button>
+          <MoreMenu label="more">
+            <button type="button" onClick={() => showView("terminal")}>terminal</button>
+            <button type="button" onClick={() => setContextInspectorOpen(true)}>context</button>
+            <button type="button" onClick={toggleRawMode}>{rawMode ? "show formatted" : "show raw text"}</button>
+            <button type="button" title="Hide this agent; you can restore it later" onClick={() => void archiveAgent(selectedAgent)}>archive</button>
+            <button type="button" title="Delete this agent for good" onClick={() => void removeAgent(selectedAgent)}>delete</button>
+          </MoreMenu>
+          {bucket === "review" && <button className="pillBtn" onClick={onOpenReview}>review</button>}
           {bucket === "review" && (
-            <button className="pillBtn fillBtn mono" onClick={() => { markReviewed(selectedAgent); showToast(`Marked reviewed · ${agent?.name}`); }}>
-              mark-reviewed
+            <button className="pillBtn fillBtn" onClick={() => { markReviewed(selectedAgent); showToast(`Marked reviewed · ${agent?.name}`); }}>
+              mark reviewed
             </button>
-          )}
-          {bucket === "seen" && (
-            <button className="pillBtn ghostBtn mono" disabled style={{ opacity: 0.5, cursor: "default" }}>reviewed ✓</button>
           )}
         </div>
       )}

@@ -163,10 +163,10 @@ export function ExecutionPolicyPanel({ project }: { project: Project }) {
         {loadError && <div className="executionError" role="alert">Refresh failed: {loadError}</div>}
         {actionError && <div className="executionError" role="alert">{actionError}</div>}
 
-        <section className="executionSection">
-          <div className="executionSectionHead"><div><h2>Project activity</h2></div></div>
-          {state.active.length === 0 ? <p className="executionEmpty">No active runs. Activity is recorded automatically.</p> : <div className="executionRuns">{state.active.map((run) => { const stopRequested = canceling.includes(run.runId) || run.state === "cancel-requested"; return <div className="executionRun" key={run.runId}><div><strong>{run.agentIds.map(id => project.agents.find(agent => agent.id === id)?.name ?? id).join(", ") || "Project workflow"}</strong><div className="dim">{run.agentIds.length} agent{run.agentIds.length === 1 ? "" : "s"} · {readable(run.state)}</div>{stopRequested && <small>Stop requested; waiting for current call</small>}{!run.canInterrupt && !stopRequested && <small>Provider process interruption is unavailable; the run can still stop between calls.</small>}</div><button type="button" className="pillBtn ghostBtn" disabled={stopRequested} onClick={() => void requestStop(run.runId)}>{stopRequested ? "requested" : "request stop"}</button></div>; })}</div>}
-        </section>
+        {state.active.length > 0 && <section className="executionSection">
+          <div className="executionSectionHead"><div><h2>Running now</h2></div></div>
+          <div className="executionRuns">{state.active.map((run) => { const stopRequested = canceling.includes(run.runId) || run.state === "cancel-requested"; return <div className="executionRun" key={run.runId}><div><strong>{run.agentIds.map(id => project.agents.find(agent => agent.id === id)?.name ?? id).join(", ") || "Project workflow"}</strong><div className="dim">{run.agentIds.length} agent{run.agentIds.length === 1 ? "" : "s"} · {readable(run.state)}</div>{stopRequested && <small>Stop requested; waiting for current call</small>}{!run.canInterrupt && !stopRequested && <small>Provider process interruption is unavailable; the run can still stop between calls.</small>}</div><button type="button" className="pillBtn ghostBtn" disabled={stopRequested} onClick={() => void requestStop(run.runId)}>{stopRequested ? "requested" : "request stop"}</button></div>; })}</div>
+        </section>}
 
         <details className="executionHistory" open={historyOpen}>
           <summary onClick={(event) => { event.preventDefault(); setHistoryOpen((open) => !open); }}>Activity history</summary>

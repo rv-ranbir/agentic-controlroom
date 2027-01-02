@@ -209,7 +209,6 @@ export function ProjectWorkflows() {
   return (
     <div className="viewRoot workspaceView viewWorkflows"><TopBar/><div className="workflowPanel workspaceWorkflow">
       <div className="tabBar">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
         <button className={`tab ${tab === "workflow" ? "active" : ""}`} onClick={() => setTab("workflow")}>Workflow</button>
         <button className={`tab ${tab === "runs" ? "active" : ""}`} onClick={() => setTab("runs")}>Runs</button>
         <button className={`tab ${tab === "artifacts" ? "active" : ""}`} onClick={() => setTab("artifacts")}>Artifacts</button>

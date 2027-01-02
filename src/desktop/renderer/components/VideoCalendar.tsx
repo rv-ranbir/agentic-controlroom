@@ -51,9 +51,7 @@ export function VideoCalendar() {
     <div className="viewRoot workspaceView viewVideos">
       <TopBar />
       <header className="rvHeader">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        <span className="rvName">{project.name}</span>
-        <span className="dim mono" style={{ fontSize: 10.5 }}>Video calendar</span>
+        <span className="rvName">Video calendar</span>
         <div className="spacer" />
         {data?.show && <button className="pillBtn ghostBtn mono" onClick={() => setOpen("show")}>your videos</button>}
         {ideas.length > 1 && <button className="pillBtn mono" onClick={() => void act(() => api.approveVideos(project.id, ideas.map((v) => v.id)), "Approved. The team starts with the first video.")}>approve all {ideas.length} ideas</button>}

@@ -30,7 +30,7 @@ export function App() {
 
   return (
     <>
-      {view === "launcher" && <Launcher onNewAgent={() => setModalOpen(true)} />}
+      {view === "launcher" && <Launcher />}
       {view === "room" && <Room key={projectId} onAddAgent={() => setModalOpen(true)} onOpenReview={() => showView("review")} />}
       {view === "review" && <Review key={projectId} />}
       {view === "terminal" && <Terminal key={projectId} />}

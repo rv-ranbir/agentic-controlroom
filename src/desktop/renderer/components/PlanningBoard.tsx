@@ -12,7 +12,7 @@ import type { PlanningMessage, Project } from "../types";
 export function PlanningBoard() {
   const selectedProjectId = useStore((s) => s.selectedProjectId);
   const project = useStore((s) => s.projects.find((p) => p.id === selectedProjectId));
-  const { showView, showToast } = useStore.getState();
+  const { showToast } = useStore.getState();
   const [messages, setMessages] = useState<PlanningMessage[]>([]);
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
@@ -60,10 +60,6 @@ export function PlanningBoard() {
   return (
     <div className="viewRoot workspaceView viewPlanningBoard">
       <TopBar />
-      <header className="rvHeader">
-        <button className="pillBtn ghostBtn mono" onClick={() => showView("room")}>&larr; back</button>
-        <span className="rvName">Planning &mdash; {project.name}</span>
-      </header>
       <div className="conversationHistory planningHistory" style={{ flex: 1, overflowY: "auto", padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
         {messages.length === 0 && <EmptyState title="Give the next task a clear starting point" description="Post an idea, attach context, then invite an agent to contribute. Turn a useful proposal into a task when it is ready." />}
         {messages.map((m) => (
