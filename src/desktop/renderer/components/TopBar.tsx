@@ -56,6 +56,7 @@ export function TopBar() {
       <div className="statusDot" />
       <span className="wordmark">Agentic Control Room</span>
       <div className="vDivider" />
+      <button className="pillBtn ghostBtn mono" title="All projects, and what needs you" onClick={() => showView("launcher")}>&larr; projects</button>
       <button ref={btnRef} className="pillBtn switcher" onClick={() => setOpen((v) => !v)}>
         {selected ? selected.name : "No project"} <span className="chev">▾</span>
       </button>

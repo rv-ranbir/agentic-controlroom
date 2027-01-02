@@ -27,6 +27,12 @@ They use the existing app tool protocol, so they work with every provider: `boar
 - Agents are told never to publish, send, spend or contact anyone. That is an instruction, not a technical barrier: provider permissions still decide what a CLI agent can do.
 - Legal and HR output is a draft for a qualified person to review.
 
+## Needs you
+
+The home screen lists everything that waits for the owner, from every project: permission requests (answered there), questions, plans, video ideas, work that stopped by itself and files the app cannot read. Work the owner paused is not listed.
+
+A question in a chat is a guess from the wording of the reply, so it has a **clear** button. It is listed until the agent works again or the app closes.
+
 ## Permission for blocked steps
 
 Claude agents edit files and search the web freely. For anything else Claude wants permission for, such as most commands, the agent waits and the owner sees the request on every project screen: allow once, always allow, or don't allow.

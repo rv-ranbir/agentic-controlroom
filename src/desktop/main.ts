@@ -38,7 +38,8 @@ import { replaceFile } from "./replaceFile.js";
 import { BOARD_TOOLS, createBoard, type BoardTask } from "./board.js";
 import { COMPANY_WORKFLOWS } from "./companyWorkflows.js";
 import { createCalendar } from "./videoCalendar.js";
-import type { Video, VideoPlan } from "./videoDates.js";
+import { dateKey, type Video, type VideoPlan } from "./videoDates.js";
+import { byUrgency, needsOf } from "./needsYou.js";
 import { workflowUsesAgent } from "../workflow/runtime.js";
 import { installUrl, isCliLogin, loginState, startLogin } from "./logins.js";
 import { describeSharedFiles, saveSharedFile } from "./sharedFiles.js";
@@ -1392,7 +1393,7 @@ function makeBackend(project:Project,agent:AgentRef,surface?:'planning',scope?:R
 
 // M4 Launcher stats: main.ts is the one place that sees every project's
 // events regardless of which project the renderer currently has open, so
-// this is where cross-project "blocked count" / "last activity" have to
+// this is where the cross-project "needs you" list / "last activity" have to
 // live — the renderer's own state (store.ts) only ever tracks the ONE
 // selected project.
 interface ProjectStats {
@@ -1966,7 +1967,7 @@ app.whenReady().then(() => {
   registerHandler("room:diff", (_e, path: string) => getDiff(path));
 
   registerHandler("projects:stats", () => {
-    const out: Record<string, { blocked: number; lastActivityAt: number }> = {};
+    const out: Record<string, { lastActivityAt: number }> = {};
     for (const p of loadProjects()) {
       const live = projectStats.get(p.id);
       let lastActivityAt = live?.lastActivityAt ?? 0;
@@ -1980,10 +1981,18 @@ app.whenReady().then(() => {
           lastActivityAt = 0;
         }
       }
-      const blocked = live ? [...live.agentStates.values()].filter((v) => v === "needs").length : 0;
-      out[p.id] = { blocked, lastActivityAt };
+      out[p.id] = { lastActivityAt };
     }
     return out;
+  });
+  registerHandler("needs:list", () => loadProjects().flatMap((p) => needsOf({
+    project: p, steps: approvals.list(p.id), states: projectStats.get(p.id)?.agentStates ?? new Map(),
+    tasks: () => loadTasks(p), videos: () => loadVideoPlans()[p.id]?.videos ?? [], today: dateKey(new Date()),
+  })).sort(byUrgency));
+  // the app only guesses that a chat reply is a question, so the owner can clear it
+  registerHandler("needs:clear", (_e, { projectId, agentId }: { projectId: string; agentId: string }) => {
+    const states = statsFor(projectId).agentStates;
+    if (states.get(agentId) === "needs") states.set(agentId, "done");
   });
 
   registerHandler("room:approve", async (_e, { projectId, agentId }: { projectId: string; agentId: string }) => {
